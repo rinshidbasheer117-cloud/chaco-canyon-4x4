@@ -51,7 +51,8 @@ function VehicleView({ sim, simRef }: { sim: VehicleSim; simRef: React.MutableRe
   const s = sim.spec;
   const body = useRef<THREE.Group>(null);
   const wheels = useRef<(THREE.Group | null)[]>([]);
-  const { length: L, width: W, height: H, color } = s.body;
+  const { length: L, height: H, color } = s.body;
+  const W = Math.min(s.body.width, s.track - s.tyreWidth * 0.2);
   const bottom = -s.cgAboveMount + 0.05;
   useFrame(() => {
     const v = simRef.current;
@@ -198,11 +199,11 @@ export default function Game() {
       <Canvas shadows camera={{ fov: 60, near: 0.1, far: 1500, position: [0, 6, -12] }} onCreated={() => setReady(true)}>
         <color attach="background" args={["#d9b48f"]} />
         <fog attach="fog" args={["#d9b48f", 120, 650]} />
-        <hemisphereLight args={["#ffe9cc", "#6b4a33", 0.7]} />
-        <directionalLight position={[120, 160, 60]} intensity={2.2} castShadow shadow-mapSize={[1024, 1024]}
+        <hemisphereLight args={["#ffe9cc", "#6b4a33", 0.45]} />
+        <directionalLight position={[120, 160, 60]} intensity={1.5} castShadow shadow-mapSize={[1024, 1024]}
           shadow-camera-left={-60} shadow-camera-right={60} shadow-camera-top={60} shadow-camera-bottom={-60} />
         <Environment>
-          <Lightformer intensity={2} position={[0, 5, 0]} scale={[10, 10, 1]} />
+          <Lightformer intensity={0.8} position={[0, 5, 0]} scale={[10, 10, 1]} />
           <Lightformer intensity={1} color="#ffcf9e" position={[-5, 1, -1]} rotation-y={Math.PI / 2} scale={[20, 1, 1]} />
         </Environment>
         <TerrainMesh />
