@@ -24,7 +24,7 @@ function useKeys() {
 
 function TerrainMesh() {
   const geo = useMemo(() => {
-    const seg = 300;
+    const seg = 220;
     const g = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, seg, seg);
     g.rotateX(-Math.PI / 2);
     const p = g.attributes.position;
@@ -199,7 +199,7 @@ export default function Game() {
         <color attach="background" args={["#d9b48f"]} />
         <fog attach="fog" args={["#d9b48f", 120, 650]} />
         <hemisphereLight args={["#ffe9cc", "#6b4a33", 0.7]} />
-        <directionalLight position={[120, 160, 60]} intensity={2.2} castShadow shadow-mapSize={[2048, 2048]}
+        <directionalLight position={[120, 160, 60]} intensity={2.2} castShadow shadow-mapSize={[1024, 1024]}
           shadow-camera-left={-60} shadow-camera-right={60} shadow-camera-top={60} shadow-camera-bottom={-60} />
         <Environment>
           <Lightformer intensity={2} position={[0, 5, 0]} scale={[10, 10, 1]} />
