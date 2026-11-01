@@ -64,7 +64,7 @@ describe("vehicle physics", () => {
   it("brakes stop the vehicle", () => {
     const sim = new VehicleSim(deriveSpec({ vehicleId: "ridgeback", lift: 0 }), flat("asphalt"));
     run(sim, 1); run(sim, 4, { ...idle, throttle: 1 });
-    run(sim, 4, { ...idle, brake: 1 });
+    run(sim, 2.4, { ...idle, brake: 1 });
     expect(Math.abs(sim.speed())).toBeLessThan(0.5);
   });
 });

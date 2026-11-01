@@ -193,12 +193,12 @@ export class VehicleSim {
       w.omega = om;
       w.slip = (om * r - vLong) / Math.max(Math.abs(vLong), 1);
       // rolling resistance (sand/mud sinkage increases it)
-      fx -= Math.sign(vLong) * fs * surf.rolling * Math.min(1, Math.abs(vLong) * 2);
+      fx -= fs * surf.rolling * clamp(vLong * 4, -1, 1);
       // friction circle
       const comb = Math.hypot(fx, fy);
       if (comb > maxF) { fx *= maxF / comb; fy *= maxF / comb; }
 
-      _f.copy(up).multiplyScalar(fs).addScaledVector(fwd, fx).addScaledVector(side, fy);
+      _f.copy(n).multiplyScalar(fs).addScaledVector(fwd, fx).addScaledVector(side, fy);
       force.add(_f);
       torque.add(new Vector3().crossVectors(_r, _f));
     }
