@@ -6,5 +6,5 @@
 - [ ] Phase 5 – gearbox types, ratios, final drive, LSD, drivetrain strength
 - [ ] Phase 6 – garage (7 vehicles), workshop, 3D inspection, exterior parts
 - [ ] Phase 7 – world: water, boulders, day/night, weather, dust, mud
-- [ ] Phase 8 – full dashboard, 6 cameras, damage, saved builds
-- [ ] Phase 9 – optimization + full acceptance tests
+- [ ] Phase 8 – full dashboard, 6 cameras, damage, saved builds, touch controls
+- [ ] Phase 9 – optimization + full acceptance tests (10 tests from brief)
