@@ -8,3 +8,9 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+## Architecture
+- Simulation lives in `src/sim/` as plain TypeScript (three's math classes allowed, no React/rendering) so physics is unit-testable; `src/game/` only draws sim state.
+- Vehicles and parts are data in `src/sim/registry.ts`; `deriveSpec(build)` is the single place that turns a build into physical values — never hardcode vehicle numbers elsewhere.
+- Physics steps at fixed `PHYS_DT` (120 Hz) with render interpolation; differential locks are wheel-speed constraints, open diffs split torque equally.
+- Every new mechanic gets a test in `src/sim/*.test.ts` asserting a physical outcome.
