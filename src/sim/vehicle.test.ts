@@ -109,8 +109,17 @@ describe("acceptance tests", () => {
   it("T7 final drive changes acceleration and top speed", () => {
     const short = withParts(pickup(), {}, { finalDrive: 4.88 });
     const a = buildStats(pickup()), b = buildStats(short);
-    const roll = (b: Build) => zeroTo(deriveSpec(b), 110) - zeroTo(deriveSpec(b), 60);
-    expect(roll(short)).toBeLessThan(roll(pickup()));
+    // in-gear pull (3rd, manual box, no shifting): shorter final drive multiplies wheel torque
+    const pull = (b: Build) => {
+      const sim = new VehicleSim(deriveSpec(withParts(b, { transmission: "transmission:hdmanual" })), flatTerrain());
+      sim.settings.autoShift = false;
+      run(sim, 1); sim.gear = 3; sim.vel.set(0, 0, 20 / 3.6);
+      sim.wheels.forEach((w) => (w.omega = 20 / 3.6 / sim.spec.tyre.radius));
+      let t = 0;
+      for (; t < 20 && sim.speed() < 45 / 3.6; t += PHYS_DT) sim.step(PHYS_DT, go);
+      return t;
+    };
+    expect(pull(short)).toBeLessThan(pull(pickup()) * 0.9);
     expect(b.topSpeed).not.toBeCloseTo(a.topSpeed, 0);
     expect(deriveSpec(short).trans.finalDrive).toBe(4.88);
   });
