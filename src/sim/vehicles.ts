@@ -47,7 +47,7 @@ export const VEHICLES: VehicleDef[] = [
     blurb: "Body-on-frame workhorse. IFS front, leaf-sprung live rear axle, rear e-locker.",
     mass: 2150, frontWeight: 0.56, wheelbase: 3.2, track: 1.68, cgAboveMount: 0.35,
     body: { length: 5.3, width: 1.95, height: 1.25, style: "pickup", color: "#8a8f94", overhangF: 0.95, overhangR: 1.15 },
-    engineId: "i6-30td", bay: 2, engineBehindAxle: 0.3,
+    engineId: "i6-30td", bay: 3, engineBehindAxle: 0.3,
     tyre: { diameterIn: 31, widthMm: 265, rimIn: 17, psi: 35, rim: "alloy" },
     suspension: { restLength: 0.34, kFront: 46000, kRear: 40000, damping: 3400, solidFront: false, solidRear: true },
     fenderClearance: 0.03, transmission: "auto", gears: [4.7, 2.9, 1.8, 1.3, 1.0, 0.78], reverseRatio: -4.3, finalDrive: 3.73, lowRange: 2.72,

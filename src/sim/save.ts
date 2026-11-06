@@ -1,5 +1,5 @@
 // VehicleSaveSystem: versioned, validated persistence of builds, money and settings.
-import { clampTune, stockBuild, type Build } from "./build";
+import { stockBuild, validateBuild, type Build } from "./build";
 import { VEHICLES } from "./vehicles";
 
 export interface SavedBuild { id: string; name: string; build: Build; savedAt: number }
@@ -26,7 +26,7 @@ function sanitizeBuild(b: Build | undefined, vid: string): Build {
   if (!b || typeof b !== "object" || !VEHICLES.some((v) => v.id === b.vehicleId)) return stockBuild(vid);
   const base = stockBuild(b.vehicleId);
   const merged: Build = { vehicleId: b.vehicleId, parts: { ...(b.parts ?? {}) }, tune: { ...base.tune, ...(b.tune ?? {}) } };
-  return { ...merged, tune: clampTune(merged) };
+  return validateBuild(merged).build;
 }
 
 export function loadSave(kv: KV | null): SaveData {
