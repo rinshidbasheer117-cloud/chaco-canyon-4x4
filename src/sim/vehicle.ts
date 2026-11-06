@@ -189,7 +189,7 @@ export class VehicleSim {
     let te = this.engine.step(e, dt, this.rpm, limiter ? 0 : throttle, this.env.ambient, speed, s.def.radiator, s.def.fuelTank, dmg);
     if (throttle < 0.05 && coupledRpm > ed.idleRpm && !this.engine.stalled) te -= ed.engineBrake * (coupledRpm / ed.redlineRpm);
     this.shiftTimer -= dt;
-    if (this.shiftTimer > 0) te *= 0.05; // torque cut while shifting
+    if (this.shiftTimer > 0) te *= tr.converter ? 0.55 : 0.05; // torque cut while shifting (converter keeps partial drive)
     const slipping = coupledRpm < launchRpm;
     const mult = tr.converter && slipping ? 1 + 0.9 * (1 - Math.max(0, coupledRpm) / launchRpm) : 1;
     if (!tr.converter && slipping && throttle < 0.05) te = 0; // clutch disengaged

@@ -25,6 +25,16 @@ export function groundClearance(sim: VehicleSim) {
   return min;
 }
 
+/** height of the chassis underside (frame/belly) above ground, ignoring axle housings */
+export function chassisClearance(sim: VehicleSim) {
+  let min = Infinity;
+  for (const h of sim.spec.hull.slice(4, 8)) {
+    const p = sim.pos.clone().add(new (sim.pos.constructor as never as typeof import("three").Vector3)(...h).applyQuaternion(sim.q));
+    min = Math.min(min, p.y - sim.terrain.height(p.x, p.z));
+  }
+  return min;
+}
+
 export function zeroTo(spec: VehicleSpec, kmh = 100, limit = 30, surface: SurfaceId = "asphalt") {
   const sim = new VehicleSim(spec, flatTerrain(surface));
   for (let t = 0; t < 1.5; t += PHYS_DT) sim.step(PHYS_DT, { throttle: 0, brake: 0, steer: 0, handbrake: false });
