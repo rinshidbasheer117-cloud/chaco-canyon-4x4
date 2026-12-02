@@ -124,7 +124,29 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
         ))}
       </group>
       {/* lower body / tub */}
-      {!open && (
+      {!open && style !== "expedition" && (
+        <group>
+          {/* rear & cabin lower tub (behind engine bay) */}
+          <mesh position={[0, bot + lowerH / 2, (rz + (fz - hoodLen)) / 2]} castShadow material={paint}>
+            <boxGeometry args={[W, lowerH, Math.max(0.5, fz - hoodLen - rz)]} />
+          </mesh>
+          {/* left & right front fenders framing an open engine bay */}
+          {[-1, 1].map((sx) => (
+            <mesh key={sx} position={[sx * (W * 0.5 - 0.12), bot + lowerH / 2, fz - hoodLen / 2]} castShadow material={paint}>
+              <boxGeometry args={[0.24, lowerH, hoodLen]} />
+            </mesh>
+          ))}
+          {/* front radiator core & grille */}
+          <mesh position={[0, bot + lowerH / 2, fz - 0.05]} castShadow material={paint}>
+            <boxGeometry args={[W - 0.44, lowerH, 0.1]} />
+          </mesh>
+          <mesh position={[0, bot + lowerH * 0.55, fz + 0.005]}>
+            <boxGeometry args={[W * 0.52, lowerH * 0.5, 0.02]} />
+            <M c="#16181b" m={0.5} ro={0.6} />
+          </mesh>
+        </group>
+      )}
+      {!open && style === "expedition" && (
         <mesh position={[0, bot + lowerH / 2, zc]} castShadow material={paint}>
           <boxGeometry args={[W, lowerH, L]} />
         </mesh>
@@ -409,10 +431,10 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
                   <cylinderGeometry args={[r, r, spec.tyre.width, 28]} />
                   <M c="#141414" s="tyre" ro={0.95} m={0} />
                 </mesh>
-                {[0, 1, 2].map((k) => (
-                  <mesh key={k} rotation={[(k * Math.PI) / 3, 0, Math.PI / 2]}>
-                    <boxGeometry args={[spec.tyre.width + 0.012, r * 2 + 0.012, 0.06]} />
-                    <M c="#1c1c1c" ro={1} m={0} />
+                {[0, 1, 2, 3, 4, 5].map((k) => (
+                  <mesh key={k} rotation={[(k * Math.PI) / 6, 0, 0]}>
+                    <boxGeometry args={[spec.tyre.width * 0.94, r * 2 + 0.028, 0.055]} />
+                    <M c="#1f1f1f" ro={0.98} m={0} />
                   </mesh>
                 ))}
                 <mesh rotation={[0, 0, Math.PI / 2]} position={[(left ? 1 : -1) * 0.01, 0, 0]} {...sel("wheel")}>
@@ -448,8 +470,7 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
       })}
       {lightsOn && (
         <>
-          <spotLight position={[0, bot + lowerH * 0.75, fz + 0.1]} angle={0.5} penumbra={0.5} intensity={60 + spec.ext.light * 50} distance={60 + spec.ext.light * 30} color="#fff3d6"
-            target-position={[0, -1, fz + 20]} />
+          <pointLight position={[0, bot + lowerH * 0.75, fz + 3.5]} intensity={14 + spec.ext.light * 12} distance={35 + spec.ext.light * 20} color="#fff3d6" />
         </>
       )}
     </group>

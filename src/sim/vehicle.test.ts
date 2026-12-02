@@ -98,8 +98,8 @@ describe("acceptance tests", () => {
       return sim;
     };
     const open = mk(false), locked = mk(true);
-    expect(Math.abs(open.wheels[2].omega - open.wheels[3].omega)).toBeGreaterThan(1);
-    expect(Math.abs(locked.wheels[2].omega - locked.wheels[3].omega)).toBeLessThan(0.01);
+    expect(Math.abs(open.wheels[2]!.omega - open.wheels[3]!.omega)).toBeGreaterThan(1);
+    expect(Math.abs(locked.wheels[2]!.omega - locked.wheels[3]!.omega)).toBeLessThan(0.01);
     // open front diff has no locker to engage
     const sim = new VehicleSim(deriveSpec(pickup()), split);
     sim.toggleLock("front");
@@ -129,7 +129,7 @@ describe("acceptance tests", () => {
     const speedOn = (surface: "sand" | "mud" | "gravel" | "rock" | "asphalt") => {
       const sim = new VehicleSim(spec, flatTerrain(surface));
       run(sim, 1); run(sim, 4, go);
-      return { v: sim.speed(), slip: sim.wheels.reduce((a, w) => a + Math.abs(w.slip), 0), sink: sim.wheels[0].sink };
+      return { v: sim.speed(), slip: sim.wheels.reduce((a, w) => a + Math.abs(w.slip), 0), sink: sim.wheels[0]!.sink };
     };
     const r = { sand: speedOn("sand"), mud: speedOn("mud"), gravel: speedOn("gravel"), rock: speedOn("rock") };
     const vs = Object.values(r).map((x) => x.v.toFixed(1));
@@ -144,14 +144,14 @@ describe("acceptance tests", () => {
     const kv = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
     const d = newSave();
     const b = withParts(pickup(), { suspension: "suspension:coilover", engine: "engine:v8-45td", ecu: "ecu:flash" }, { lift: 3 * IN, compF: 1.4, timing: 3, finalDrive: 4.56, psiF: 18 });
-    d.current.ridgeback = b;
+    d.current["ridgeback"] = b;
     d.builds.push({ id: "x", name: "Crawler", build: b, savedAt: 1 });
     writeSave(kv, d);
     expect(mem.has(SAVE_KEY)).toBe(true);
     const back = loadSave(kv);
-    expect(back.current.ridgeback).toEqual(deriveSpec(b).build);
-    expect(back.builds[0].build.tune.lift).toBeCloseTo(3 * IN, 6);
-    expect(deriveSpec(back.current.ridgeback).mass).toBeCloseTo(deriveSpec(b).mass, 6);
+    expect(back.current["ridgeback"]).toEqual(deriveSpec(b).build);
+    expect(back.builds[0]!.build.tune.lift).toBeCloseTo(3 * IN, 6);
+    expect(deriveSpec(back.current["ridgeback"]!).mass).toBeCloseTo(deriveSpec(b).mass, 6);
   });
 
   it("T10 dashboard values come from simulation state", () => {
@@ -161,7 +161,7 @@ describe("acceptance tests", () => {
     expect(t.rpm).toBe(sim.rpm);
     expect(t.boostBar).toBe(sim.engine.boost);
     expect(t.hp).toBeCloseTo((sim.engineTorque * sim.rpm) / 7127, 6);
-    expect(t.wheels[0].load).toBe(sim.wheels[0].load);
+    expect(t.wheels[0]!.load).toBe(sim.wheels[0]!.load);
     // changing a component changes the live reading
     const tuned = new VehicleSim(deriveSpec(withParts(pickup(), { turbo: "turbo:mid", ecu: "ecu:flash", injectors: "injectors:1000", fuelPump: "fuelPump:dual" }, { boost: 1.8 })), flatTerrain());
     run(tuned, 1); run(tuned, 3, go);

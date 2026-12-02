@@ -183,14 +183,14 @@ export default function Game() {
   const spec = useMemo(() => deriveSpec(build), [build]);
   const simRef = useRef<VehicleSim>(null as unknown as VehicleSim);
   if (!simRef.current) { simRef.current = new VehicleSim(spec, canyonTerrain); simRef.current.reset(0, 8, 0); }
-  const [, force] = useState(0);
+  const lastSpecRef = useRef(spec);
   useEffect(() => {
-    const sim = simRef.current;
-    if (sim.spec !== spec) {
+    if (lastSpecRef.current !== spec) {
+      const sim = simRef.current;
       const sameVehicle = sim.spec.def.id === spec.def.id;
+      lastSpecRef.current = spec;
       sim.setSpec(spec);
       if (!sameVehicle) sim.repairAll();
-      force((x) => x + 1);
     }
   }, [spec]);
   useEffect(() => { simRef.current.settings = { damage: game.settings.damage, autoShift: game.settings.autoShift }; }, [game.settings.damage, game.settings.autoShift]);

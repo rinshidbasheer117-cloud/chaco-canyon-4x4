@@ -7,12 +7,19 @@ import { vehicleById } from "@/sim/vehicles";
 
 const kv = typeof window !== "undefined" ? window.localStorage : null;
 let state: SaveData = loadSave(kv);
+const stockCache = new Map<string, Build>();
 const subs = new Set<() => void>();
 function set(next: SaveData) { state = next; writeSave(kv, state); subs.forEach((f) => f()); }
 export function useGame() { return useSyncExternalStore((f) => (subs.add(f), () => subs.delete(f)), () => state, () => state); }
 export const getGame = () => state;
 
-export function currentBuild(d: SaveData = state): Build { return d.current[d.active] ?? stockBuild(d.active); }
+export function currentBuild(d: SaveData = state): Build {
+  const cur = d.current[d.active];
+  if (cur) return cur;
+  let cached = stockCache.get(d.active);
+  if (!cached) { cached = stockBuild(d.active); stockCache.set(d.active, cached); }
+  return cached;
+}
 function putBuild(b: Build, extra: Partial<SaveData> = {}) {
   set({ ...state, ...extra, current: { ...state.current, [b.vehicleId]: b } });
 }

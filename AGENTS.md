@@ -11,6 +11,6 @@
 
 ## Architecture
 - Simulation lives in `src/sim/` as plain TypeScript (three's math classes allowed, no React/rendering) so physics is unit-testable; `src/game/` only draws sim state.
-- Vehicles and parts are data in `src/sim/registry.ts`; `deriveSpec(build)` is the single place that turns a build into physical values — never hardcode vehicle numbers elsewhere.
+- Vehicles (`src/sim/vehicles.ts`), engines (`src/sim/engine.ts`) and components (`src/sim/parts.ts`) are data-only registries; `deriveSpec(build)` in `src/sim/build.ts` is the single place that turns a build into physical values — never hardcode vehicle numbers elsewhere.
 - Physics steps at fixed `PHYS_DT` (120 Hz) with render interpolation; differential locks are wheel-speed constraints, open diffs split torque equally.
 - Every new mechanic gets a test in `src/sim/*.test.ts` asserting a physical outcome.

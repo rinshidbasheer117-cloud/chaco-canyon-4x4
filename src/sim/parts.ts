@@ -119,8 +119,10 @@ type Def<S extends Slot> = Omit<Part<S>, "slot" | "id"> & { key: string };
 function list<S extends Slot>(slot: S, at: Anchor, items: Def<S>[]): Part<S>[] {
   return items.map(({ key, ...rest }) => ({ ...rest, at: rest.at ?? at, slot, id: `${slot}:${key}` }) as Part<S>);
 }
-const ext = (slot: Slot, at: Anchor, items: { key: string; name: string; price: number; mass: number; desc: string; p: ExtProps; check?: (c: CompatCtx) => string | null }[]) =>
-  list(slot as "frontBumper", at, [{ key: "stock", name: "None / stock", price: 0, mass: 0, at, desc: "Factory configuration.", p: {} }, ...items.map((i) => ({ ...i, at }))]);
+type ExtSlot = "frontBumper" | "rearBumper" | "bullbar" | "winch" | "snorkel" | "roofRack" | "roofTent" | "sliders" | "flares" | "skidPlates" | "auxLights" | "lightBar" | "spareCarrier" | "recovery" | "mudFlaps";
+function ext<S extends ExtSlot>(slot: S, at: Anchor, items: { key: string; name: string; price: number; mass: number; desc: string; p: ExtProps; check?: (c: CompatCtx) => string | null }[]): Part<S>[] {
+  return list(slot, at, [{ key: "stock", name: "None / stock", price: 0, mass: 0, at, desc: "Factory configuration.", p: {} }, ...items.map((i) => ({ ...i, at }))]);
+}
 
 export const PARTS: { [S in Slot]: Part<S>[] } = {
   suspension: list("suspension", "axles", [

@@ -141,7 +141,6 @@ export function InspectCanvas({
           highlight={highlight}
           onSelect={onSelect}
           installAnim={installAnim}
-          lightsOn
         />
       </group>
       <CameraRig view={view} liftY={liftY} />

@@ -47,11 +47,11 @@ export function Hud({ tele: t, cam, actions, world }: { tele: Telemetry | null; 
           <span className="hud-value text-xs text-muted-foreground">{clock} · {game.settings.weather}</span>
         </div>
         <div className="pointer-events-auto flex flex-wrap gap-1">
-          <button className="hud-chip bg-card" data-on="true" onClick={actions.garage}>WORKSHOP (M)</button>
-          <button className="hud-chip bg-card" onClick={actions.cam}>CAM: {cam.toUpperCase()} (C)</button>
-          <button className="hud-chip bg-card" data-on={game.settings.damage} onClick={() => updateSettings({ damage: !game.settings.damage })}>{game.settings.damage ? "SIMULATION" : "CASUAL"}</button>
-          <button className="hud-chip bg-card" onClick={actions.reset}>RECOVER (R)</button>
-          <button className="hud-chip bg-card" onClick={actions.home}>TO WORKSHOP</button>
+          <button className="hud-chip" data-on="true" onClick={actions.garage}>WORKSHOP (M)</button>
+          <button className="hud-chip" onClick={actions.cam}>CAM: {cam.toUpperCase()} (C)</button>
+          <button className="hud-chip" data-on={game.settings.damage} onClick={() => updateSettings({ damage: !game.settings.damage })}>{game.settings.damage ? "SIMULATION" : "CASUAL"}</button>
+          <button className="hud-chip" onClick={actions.reset}>RECOVER (R)</button>
+          <button className="hud-chip" onClick={actions.home}>TO WORKSHOP</button>
         </div>
       </div>
       {warns.length > 0 && (

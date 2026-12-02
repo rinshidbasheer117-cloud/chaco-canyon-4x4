@@ -256,7 +256,7 @@ export function Garage({ onClose, sim, onEvent }: { onClose: () => void; sim: Ve
               {(["exterior", "engine", "underside", "frontWheel", "rearAxle"] as InspectView[]).map((v) => (
                 <button
                   key={v}
-                  className="hud-chip bg-card/90"
+                  className="hud-chip"
                   data-on={view === v}
                   onClick={() => {
                     setView(v);
@@ -267,10 +267,10 @@ export function Garage({ onClose, sim, onEvent }: { onClose: () => void; sim: Ve
                   {v === "frontWheel" ? "WHEEL" : v === "rearAxle" ? "REAR AXLE" : v.toUpperCase()}
                 </button>
               ))}
-              <button className="hud-chip bg-card/90" data-on={hoodOpen} onClick={() => setHoodOpen(!hoodOpen)}>
+              <button className="hud-chip" data-on={hoodOpen} onClick={() => setHoodOpen(!hoodOpen)}>
                 {hoodOpen ? "CLOSE HOOD" : "OPEN HOOD"}
               </button>
-              <button className="hud-chip bg-card/90" data-on={onLift} onClick={() => setOnLift(!onLift)}>
+              <button className="hud-chip" data-on={onLift} onClick={() => setOnLift(!onLift)}>
                 {onLift ? "LOWER LIFT" : "RAISE LIFT"}
               </button>
             </div>

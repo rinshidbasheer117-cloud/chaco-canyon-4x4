@@ -301,7 +301,11 @@ export function deriveSpec(input: Build): VehicleSpec {
   if (dWheel) for (const z of [zF, zR]) pts.push({ m: dWheel * 2, p: [0, -restLength * 0.6, z] });
   const mass = pts.reduce((a, q) => a + q.m, 0);
   const cog: [number, number, number] = [0, 0, 0];
-  for (const q of pts) for (let i = 0; i < 3; i++) cog[i] += (q.m * q.p[i]) / mass;
+  for (const q of pts) {
+    cog[0] += (q.m * q.p[0]) / mass;
+    cog[1] += (q.m * q.p[1]) / mass;
+    cog[2] += (q.m * q.p[2]) / mass;
+  }
   const frontShare = (cog[2] - zR) / wb;
   // inertia: base box + parallel axis for every mass point
   const { length: L, width: W, height: H } = v.body;
@@ -311,8 +315,9 @@ export function deriveSpec(input: Build): VehicleSpec {
     ix += q.m * (dy * dy + dz * dz); iy += q.m * (dx * dx + dz * dz); iz += q.m * (dx * dx + dy * dy);
   }
   const ht = track / 2;
-  const mounts: [number, number, number][] = [[ht, 0, zF], [-ht, 0, zF], [ht, 0, zR], [-ht, 0, zR]].map(
-    (m) => [m[0] - cog[0], m[1] - cog[1], m[2] - cog[2]] as [number, number, number],
+  const rawMounts: [number, number, number][] = [[ht, 0, zF], [-ht, 0, zF], [ht, 0, zR], [-ht, 0, zR]];
+  const mounts: [number, number, number][] = rawMounts.map(
+    (m) => [m[0] - cog[0], m[1] - cog[1], m[2] - cog[2]],
   );
 
   // springs scaled with corner load so added mass doesn't simply bottom out stock springs
@@ -365,7 +370,7 @@ export function deriveSpec(input: Build): VehicleSpec {
       type: ttype, gears, reverse: v.reverseRatio, finalDrive: t.finalDrive,
       lowRange: tc.low || v.lowRange, fullTime: tc.fullTime ?? v.fullTime,
       shiftTime: tr.shiftTime || stockShift, efficiency: tr.eff || stockEff, converter: ttype === "auto",
-      cap: stock.peakNm * 1.5 * tr.capMul * v.gears[0],
+      cap: stock.peakNm * 1.5 * tr.capMul * (v.gears[0] ?? 1),
     },
     diffs: { front: fd === "stock" ? v.diffs.front : fd, rear: rd === "stock" ? v.diffs.rear : rd },
     shaftCap: v.shaftCap * P("driveshaft").p.cap, axleCap: v.axleCap * P("axles").p.cap,

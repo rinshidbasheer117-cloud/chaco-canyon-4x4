@@ -134,7 +134,7 @@ export class VehicleSim {
 
   step(dt: number, inp: DriveInput) {
     const s = this.spec, dmg = this.settings.damage;
-    for (const k in this.eventCooldown) this.eventCooldown[k] -= dt;
+    for (const k in this.eventCooldown) this.eventCooldown[k] = (this.eventCooldown[k] ?? 0) - dt;
     this.prevPos.copy(this.pos); this.prevQ.copy(this.q);
     const up = UP.clone().applyQuaternion(this.q);
     const fwdBody = FWD.clone().applyQuaternion(this.q);
@@ -238,7 +238,7 @@ export class VehicleSim {
       return { mount, surfId: board ? ("asphalt" as SurfaceId) : surfId, surf: board ? { ...SURFACES.rock, grip: 1.1, rolling: 0.02 } : surf, ground, r, d, x, board };
     });
     const travelEff = W.map((w) => s.travel * (1 - w.suspDamage * 0.4) - s.rub.travelLoss);
-    const comp = geo.map((g, i) => clamp(g.x, 0, travelEff[i]));
+    const comp = geo.map((g, i) => clamp(g.x, 0, travelEff[i] ?? s.travel));
 
     const force = new Vector3(0, -9.81 * s.mass, 0);
     const torque = v3();
