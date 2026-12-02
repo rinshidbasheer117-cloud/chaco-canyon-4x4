@@ -55,7 +55,7 @@ export function topSpeed(spec: VehicleSpec) {
     for (let v = 1; v < 90; v += 0.5) {
       const rpm = ((v / r) * ratio * 60) / (2 * Math.PI);
       if (rpm > spec.engine.revLimit) break;
-      const pt = curve.find((p) => p.rpm >= rpm) ?? curve[curve.length - 1];
+      const pt = curve.find((p) => p.rpm >= rpm) ?? curve[curve.length - 1]!;
       const F = (pt.torque * ratio * spec.trans.efficiency) / r;
       if (F >= 0.6 * spec.cdA * v * v + spec.mass * 9.81 * 0.015) best = Math.max(best, v);
     }
@@ -79,7 +79,7 @@ export function buildStats(b: Build): Stats {
   const pHp = curve.reduce((a, p) => (p.powerW > a.powerW ? p : a));
   const pNm = curve.reduce((a, p) => (p.torque > a.torque ? p : a));
   const sim = settle(spec);
-  const crawl = spec.trans.gears[0] * spec.trans.finalDrive * spec.trans.lowRange;
+  const crawl = (spec.trans.gears[0] ?? 1) * spec.trans.finalDrive * spec.trans.lowRange;
   const s: Stats = {
     massKg: spec.mass, frontPct: spec.frontShare * 100, cogHeight: sim.cgHeight(), clearance: groundClearance(sim),
     peakHp: pHp.powerW / 745.7, peakHpRpm: pHp.rpm, peakNm: pNm.torque, peakNmRpm: pNm.rpm, lean: curve.some((p) => p.lean),

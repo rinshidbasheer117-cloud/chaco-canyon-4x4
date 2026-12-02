@@ -1,5 +1,5 @@
 // VehicleCustomization: Build (parts + tune) -> VehicleSpec. The ONLY place physical values are derived.
-import { ALL_SLOTS, PARTS, partById, type CompatCtx, type Part, type Slot, type Tread } from "./parts";
+import { ALL_SLOTS, PARTS, partById, type Anchor, type CompatCtx, type Part, type Slot, type Tread } from "./parts";
 import { engineById, stockPeaks, type EngineDef, type EngineSpec, type ForcedSpec } from "./engine";
 import { vehicleById, type DiffType, type RimMaterial, type TransType, type VehicleDef } from "./vehicles";
 import type { SurfaceId } from "./terrain";
@@ -193,7 +193,7 @@ export interface VehicleSpec {
   /** hull contact points, body frame */
   hull: [number, number, number][];
   /** chassis-frame anchor positions (for rendering) */
-  anchors: Record<string, [number, number, number]>;
+  anchors: Record<Anchor, [number, number, number]>;
   totalPrice: number;
 }
 
@@ -282,7 +282,7 @@ export function deriveSpec(input: Build): VehicleSpec {
   /* --- mass & CoG (chassis frame: y=0 mount plane, z=0 between axles, +z forward) --- */
   const zF = wb / 2, zR = -wb / 2;
   const bodyTop = 0.1 + v.body.height;
-  const anchors: Record<string, [number, number, number]> = {
+  const anchors: Record<Anchor, [number, number, number]> = {
     engine: [0, 0.35, zF - v.engineBehindAxle], front: [0, 0.3, zF + v.body.overhangF], rear: [0, 0.35, zR - v.body.overhangR],
     roof: [0, bodyTop + 0.08, -0.1], sides: [0, 0.02, 0], under: [0, -0.05, 0.2], axles: [0, -restLength * 0.6, 0], center: [0, 0.05, 0.2],
     wheels: [0, -restLength * 0.6, 0],
@@ -326,12 +326,12 @@ export function deriveSpec(input: Build): VehicleSpec {
   const stockShift = { manual: 0.4, auto: 0.5, sequential: 0.1 }[ttype];
   const stockEff = { manual: 0.9, auto: 0.85, sequential: 0.92 }[ttype];
   const gk = P("gearset").p.kind;
-  const top = v.gears[v.gears.length - 1];
+  const top = v.gears[v.gears.length - 1] ?? 1;
   let gears = v.gears.map((g) => g);
   if (gk === "close") gears = gears.map((g) => top * (g / top) ** 0.78);
   if (gk === "crawler") gears = gears.map((g, i) => g * (i === 0 ? 1.5 : i === 1 ? 1.2 : 1));
   if (gk === "overdrive") gears = gears.map((g, i) => (i === gears.length - 1 ? g * 0.85 : g));
-  if (gk === "custom") gears = gears.map((g, i) => g * t.gearScale[i]);
+  if (gk === "custom") gears = gears.map((g, i) => g * (t.gearScale[i] ?? 1));
   const tc = P("transferCase").p;
   const fd = P("frontDiff").p.type, rd = P("rearDiff").p.type;
 

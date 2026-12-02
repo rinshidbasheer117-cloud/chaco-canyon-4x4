@@ -12,7 +12,7 @@ function chunkGeo(cx: number, cz: number, seg: number) {
   const g = new THREE.PlaneGeometry(CHUNK, CHUNK, seg, seg);
   g.rotateX(-Math.PI / 2);
   g.translate(cx, 0, cz);
-  const p = g.attributes.position;
+  const p = g.attributes["position"]!;
   const col = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i);
@@ -35,7 +35,7 @@ function Terrain() {
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       const cx = -WORLD_SIZE / 2 + CHUNK / 2 + i * CHUNK, cz = -WORLD_SIZE / 2 + CHUNK / 2 + j * CHUNK;
       const lod = new THREE.LOD();
-      [[72, 0], [24, 260]].forEach(([seg, d]) => {
+      ([[72, 0], [24, 260]] as const).forEach(([seg, d]) => {
         const m = new THREE.Mesh(chunkGeo(cx, cz, seg), mat);
         m.receiveShadow = true;
         lod.addLevel(m, d);
@@ -50,7 +50,7 @@ function Terrain() {
 function Boulders() {
   const mesh = useMemo(() => {
     const g = new THREE.IcosahedronGeometry(1, 2);
-    const p = g.attributes.position;
+    const p = g.attributes["position"]!;
     for (let i = 0; i < p.count; i++) {
       const v = new THREE.Vector3().fromBufferAttribute(p, i);
       v.multiplyScalar(0.92 + 0.12 * Math.sin(v.x * 5 + v.z * 3));
@@ -165,10 +165,11 @@ export function Atmosphere({ world, target }: { world: React.MutableRefObject<Wo
     if (fog) { fog.color.copy(fogCol); fog.near = w.weather === "dust" ? 10 : 60; fog.far = w.weather === "dust" ? 120 : w.weather === "clear" ? 650 : 280; }
     if (scene.background instanceof THREE.Color) scene.background.copy(fogCol);
     const mat = skyRef.current?.material as THREE.ShaderMaterial | undefined;
-    if (mat?.uniforms?.sunPosition) mat.uniforms.sunPosition.value.copy(sunPos.current);
+    const sunU = mat?.uniforms?.["sunPosition"];
+    if (sunU) sunU.value.copy(sunPos.current);
     rain.visible = w.weather === "rain";
     if (rain.visible) {
-      const p = rain.geometry.attributes.position as THREE.BufferAttribute;
+      const p = rain.geometry.attributes["position"] as THREE.BufferAttribute;
       for (let i = 0; i < p.count; i++) {
         let y = p.getY(i) - dt * 22;
         if (y < -10) y += 40;

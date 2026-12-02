@@ -31,8 +31,8 @@ export class VehicleSim {
   engine = new EngineState();
   settings: SimSettings = { damage: false, autoShift: true };
   env: Env = { wetness: 0, ambient: 25 };
-  transTemp = 70; brakeTemp = [60, 60]; brakePedal = 0;
-  shaftDamage = [0, 0]; // front, rear
+  transTemp = 70; brakeTemp: [number, number] = [60, 60]; brakePedal = 0;
+  shaftDamage: [number, number] = [0, 0]; // front, rear
   mud = 0; heightOffset = 0; // air ride live offset
   winch: { anchor: Vector3; rope: number; reel: boolean } | null = null;
   boards: { x: number; z: number; uses: number }[] = [];
@@ -52,7 +52,7 @@ export class VehicleSim {
     const s = this.spec;
     let ground = -Infinity;
     for (const m of s.mounts) ground = Math.max(ground, this.terrain.height(x + m[0], z + m[2]));
-    this.pos.set(x, ground + s.tyre.radius + s.restLength * 0.7 - s.mounts[0][1] + 0.15, z);
+    this.pos.set(x, ground + s.tyre.radius + s.restLength * 0.7 - (s.mounts[0]?.[1] ?? 0) + 0.15, z);
     this.q.setFromAxisAngle(UP, yaw);
     this.vel.set(0, 0, 0); this.angVel.set(0, 0, 0);
     this.prevPos.copy(this.pos); this.prevQ.copy(this.q);
@@ -75,7 +75,7 @@ export class VehicleSim {
 
   totalRatio() {
     const t = this.spec.trans;
-    const g = this.gear === -1 ? t.reverse : t.gears[this.gear - 1];
+    const g = this.gear === -1 ? t.reverse : (t.gears[this.gear - 1] ?? t.gears[0] ?? 1);
     return g * t.finalDrive * (this.range === "4L" ? t.lowRange : 1);
   }
   setRange(r: Range) {
@@ -160,17 +160,17 @@ export class VehicleSim {
       const R = wb / Math.tan(Math.abs(this.steer)), sg = Math.sign(this.steer);
       const inner = Math.atan(wb / (R - s.track / 2)), outer = Math.atan(wb / (R + s.track / 2));
       // +steer = left; left wheel (index 1, x<0? mounts[1] is -x) — mounts[0] is +x (left in our +z fwd frame)
-      this.wheels[0].steer = sg * (sg > 0 ? inner : outer);
-      this.wheels[1].steer = sg * (sg > 0 ? outer : inner);
-    } else { this.wheels[0].steer = this.wheels[1].steer = 0; }
+      this.wheels[0]!.steer = sg * (sg > 0 ? inner : outer);
+      this.wheels[1]!.steer = sg * (sg > 0 ? outer : inner);
+    } else { this.wheels[0]!.steer = this.wheels[1]!.steer = 0; }
 
     /* ---- drive split (transfer case / centre diff) ---- */
     const frontOk = this.shaftDamage[0] < 1, rearOk = this.shaftDamage[1] < 1;
-    let split = this.range === "2H" ? [0, 1] : tr.fullTime ? [0.4, 0.6] : [0.5, 0.5];
+    let split: [number, number] = this.range === "2H" ? [0, 1] : tr.fullTime ? [0.4, 0.6] : [0.5, 0.5];
     split = [frontOk ? split[0] : 0, rearOk ? split[1] : 0];
     const centreLocked = this.range !== "2H" && (!tr.fullTime || this.centerLock || this.range === "4L");
     const W = this.wheels;
-    const axleOmega = (a: number) => (W[a * 2].omega + W[a * 2 + 1].omega) / 2;
+    const axleOmega = (a: number) => (W[a * 2]!.omega + W[a * 2 + 1]!.omega) / 2;
     const sumSplit = split[0] + split[1] || 1;
     const avgOmega = (axleOmega(0) * split[0] + axleOmega(1) * split[1]) / sumSplit;
 
@@ -199,7 +199,6 @@ export class VehicleSim {
     if (slipping) this.transTemp += ((Math.abs(te) * (launchRpm - Math.max(0, coupledRpm)) * 0.105) / (tr.converter ? 40000 : 80000)) * dt;
     this.transTemp += ((this.env.ambient + 45 - this.transTemp) / 90) * dt;
     if (dmg && this.transTemp > 130) this.engine.damage = Math.min(1, this.engine.damage + dt * 0.002);
-    if (dmg && Math.abs(te * mult) > tr.cap / tr.gears[0]) this.shaftDamage = this.shaftDamage.map((d) => d) as number[];
 
     /* ---- auto shift ---- */
     if (autoMode && this.gear > 0 && this.shiftTimer <= 0) {
@@ -209,8 +208,8 @@ export class VehicleSim {
     if (dmg && coupledRpm > e.revLimit * 1.15) this.emit("Over-rev! Engine damage");
 
     /* ---- driveshaft & axle strength ---- */
-    const perAxle = [shaft * split[0] / sumSplit, shaft * split[1] / sumSplit];
-    for (let a = 0; a < 2; a++) {
+    const perAxle: [number, number] = [shaft * split[0] / sumSplit, shaft * split[1] / sumSplit];
+    for (let a = 0 as 0 | 1; a < 2; a = (a + 1) as 0 | 1) {
       const sh = Math.abs(perAxle[a]) / (s.trans.finalDrive);
       if (dmg && sh > s.shaftCap) {
         this.shaftDamage[a] = Math.min(1, this.shaftDamage[a] + dt * (sh / s.shaftCap - 1) * 1.5);
@@ -221,7 +220,7 @@ export class VehicleSim {
 
     /* ---- pass 1: suspension geometry ---- */
     const geo = W.map((w, i) => {
-      const mount = v3().set(...s.mounts[i]).applyQuaternion(this.q).add(this.pos);
+      const mount = v3().set(...s.mounts[i]!).applyQuaternion(this.q).add(this.pos);
       let surfId = this.terrain.surface(mount.x, mount.z);
       const board = this.boards.find((b) => b.uses > 0 && Math.hypot(b.x - mount.x, b.z - mount.z) < 1.2);
       const surf = SURFACES[surfId];
@@ -247,13 +246,13 @@ export class VehicleSim {
 
     /* ---- pass 2: wheel forces ---- */
     for (let i = 0; i < 4; i++) {
-      const w = W[i], g = geo[i], isFront = i < 2;
+      const w = W[i]!, g = geo[i]!, isFront = i < 2;
       const I = s.wheelInertia;
       const bt = this.brakePedal * (isFront ? s.brakes.perWheelFront : s.brakes.perWheelRear) * this.brakeFade(isFront ? 0 : 1) + (inp.handbrake && !isFront ? s.brakes.handbrake : 0);
-      w.driveTorque = W[i].axleDamage >= 1 ? 0 : wheelTorque[i];
+      w.driveTorque = w.axleDamage >= 1 ? 0 : wheelTorque[i]!;
       const water = this.terrain.water?.(g.mount.x, g.mount.z) ?? -Infinity;
       w.inWater = water > g.ground;
-      w.center.copy(g.mount).addScaledVector(up, -(s.restLength + this.heightOffset - comp[i]));
+      w.center.copy(g.mount).addScaledVector(up, -(s.restLength + this.heightOffset - comp[i]!));
       if (g.x <= 0) {
         w.contact = false; w.load = 0; w.compression = 0; w.slip = 0; w.slipLat = 0;
         w.omega += (dt * w.driveTorque) / I;
@@ -261,7 +260,7 @@ export class VehicleSim {
         continue;
       }
       w.contact = true;
-      const xc = comp[i];
+      const xc = comp[i]!;
       const compVel = (xc - w.compression) / dt;
       w.compression = xc;
       const k = isFront ? s.kF : s.kR;
@@ -271,8 +270,8 @@ export class VehicleSim {
       let fs = k * (xc + pre) * prog + damp * compVel;
       // anti-roll bar couples left/right compression on the same axle
       const other = i ^ 1;
-      fs += (isFront ? s.arbF : s.arbR) * k * 0.35 * (xc - comp[other]);
-      const bump = g.x - travelEff[i];
+      fs += (isFront ? s.arbF : s.arbR) * k * 0.35 * (xc - comp[other]!);
+      const bump = g.x - travelEff[i]!;
       if (bump > 0) {
         fs += bump * k * 14 + Math.max(0, compVel) * damp * 2;
         if (dmg && compVel > 3.2) {
@@ -342,13 +341,14 @@ export class VehicleSim {
       const f = v3().copy(n).multiplyScalar(fs).addScaledVector(fwd, fx).addScaledVector(side, fy);
       addForceAt(f, cp);
     }
-    for (let a = 0; a < 2; a++) this.brakeTemp[a] += ((this.env.ambient - this.brakeTemp[a]) / 60) * s.brakes.cooling * (1 + Math.abs(speed) / 10) * dt;
+    for (let a = 0 as 0 | 1; a < 2; a = (a + 1) as 0 | 1) this.brakeTemp[a] += ((this.env.ambient - this.brakeTemp[a]) / 60) * s.brakes.cooling * (1 + Math.abs(speed) / 10) * dt;
 
     /* ---- DifferentialSystem ---- */
     const lockPair = (a: number, b: number, amt: number) => {
-      if (W[a].axleDamage >= 1 || W[b].axleDamage >= 1) return;
-      const m = (W[a].omega + W[b].omega) / 2;
-      W[a].omega += (m - W[a].omega) * amt; W[b].omega += (m - W[b].omega) * amt;
+      const wa = W[a]!, wb = W[b]!;
+      if (wa.axleDamage >= 1 || wb.axleDamage >= 1) return;
+      const m = (wa.omega + wb.omega) / 2;
+      wa.omega += (m - wa.omega) * amt; wb.omega += (m - wb.omega) * amt;
     };
     const diffAmt = (t: DiffType, locked: boolean, axleTorque: number) =>
       t === "spool" ? 1 : t === "auto" ? (Math.abs(axleTorque) > 50 ? 1 : 0.1) : t === "elocker" ? (locked ? 1 : 0) : t === "lsd" ? 0.12 + Math.min(0.2, Math.abs(axleTorque) / 20000) : 0;
@@ -356,15 +356,15 @@ export class VehicleSim {
     lockPair(2, 3, diffAmt(s.diffs.rear, this.rearLock, perAxle[1]));
     if (centreLocked && frontOk && rearOk) {
       const f = axleOmega(0), rr = axleOmega(1), m = (f + rr) / 2;
-      W[0].omega += m - f; W[1].omega += m - f; W[2].omega += m - rr; W[3].omega += m - rr;
+      W[0]!.omega += m - f; W[1]!.omega += m - f; W[2]!.omega += m - rr; W[3]!.omega += m - rr;
     }
     for (const w of W) w.spin += w.omega * dt;
     this.wheelPowerW = W.reduce((a, w) => a + w.driveTorque * w.omega, 0);
 
     /* ---- hull contacts (+ solid axle housings) ---- */
     const hullPts = s.hull.map((h, idx) => ({ p: v3().set(...h).applyQuaternion(this.q).add(this.pos), zone: idx < 2 ? "front" : idx < 4 ? "rear" : idx < 6 ? "sides" : idx < 8 ? "under" : "roof" }));
-    if (s.def.suspension.solidFront) hullPts.push({ p: W[0].center.clone().add(W[1].center).multiplyScalar(0.5).addScaledVector(up, -0.14), zone: "axle" });
-    if (s.def.suspension.solidRear) hullPts.push({ p: W[2].center.clone().add(W[3].center).multiplyScalar(0.5).addScaledVector(up, -0.14), zone: "axle" });
+    if (s.def.suspension.solidFront) hullPts.push({ p: W[0]!.center.clone().add(W[1]!.center).multiplyScalar(0.5).addScaledVector(up, -0.14), zone: "axle" });
+    if (s.def.suspension.solidRear) hullPts.push({ p: W[2]!.center.clone().add(W[3]!.center).multiplyScalar(0.5).addScaledVector(up, -0.14), zone: "axle" });
     for (const { p: c, zone } of hullPts) {
       const pen = this.terrain.height(c.x, c.z) - c.y;
       if (pen <= 0) continue;
@@ -388,7 +388,7 @@ export class VehicleSim {
 
     /* ---- water: drag & buoyancy ---- */
     const wl = this.terrain.water?.(this.pos.x, this.pos.z) ?? -Infinity;
-    const bottom = this.pos.y + s.hull[4][1];
+    const bottom = this.pos.y + (s.hull[4]?.[1] ?? 0);
     if (wl > bottom) {
       const depth = Math.min(wl - bottom, s.def.body.height);
       const sub = depth / s.def.body.height;
@@ -435,7 +435,7 @@ export class VehicleSim {
     const wl = this.terrain.water?.(p.x, p.z) ?? -Infinity;
     return wl > p.y;
   }
-  brakeFade(axle: number) {
+  brakeFade(axle: 0 | 1) {
     const over = this.brakeTemp[axle] - this.spec.brakes.fadeTemp;
     return over > 0 ? Math.max(0.35, 1 - over / 300) : 1;
   }
@@ -444,7 +444,7 @@ export class VehicleSim {
   /** what a speedometer calibrated for stock tyres reads (m/s) */
   indicatedSpeed() {
     const W = this.wheels;
-    const om = this.range === "2H" ? (W[2].omega + W[3].omega) / 2 : W.reduce((a, w) => a + w.omega, 0) / 4;
+    const om = this.range === "2H" ? (W[2]!.omega + W[3]!.omega) / 2 : W.reduce((a, w) => a + w.omega, 0) / 4;
     return om * this.spec.stockTyreRadius;
   }
 }

@@ -56,16 +56,17 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
   const root = useRef<THREE.Group>(null);
 
   const sel = (s: Slot) => onSelect ? { onClick: (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onSelect(s); }, onPointerOver: (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); document.body.style.cursor = "pointer"; }, onPointerOut: () => { document.body.style.cursor = ""; } } : {};
-  const M = ({ c, s, m = 0.3, ro = 0.6, e }: { c: string; s?: Slot; m?: number; ro?: number; e?: string }) => (
-    <meshStandardMaterial color={c} metalness={m} roughness={ro} emissive={s && highlight === s ? LIME : e ? new THREE.Color(e) : undefined} emissiveIntensity={s && highlight === s ? 0.6 : e ? 2 : 0} />
-  );
+  const M = ({ c, s, m = 0.3, ro = 0.6, e }: { c: string; s?: Slot | undefined; m?: number; ro?: number; e?: string | undefined }) => {
+    const em = s && highlight === s ? LIME : e ? new THREE.Color(e) : "#000000";
+    return <meshStandardMaterial color={c} metalness={m} roughness={ro} emissive={em} emissiveIntensity={s && highlight === s ? 0.6 : e ? 2 : 0} />;
+  };
   const tube = (a: [number, number, number], b: [number, number, number], rad: number, c: string, s?: Slot, key?: string | number) => {
     const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
     const mid = va.clone().add(vb).multiplyScalar(0.5);
     const len = va.distanceTo(vb);
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), vb.clone().sub(va).normalize());
     return (
-      <mesh key={key} position={mid} quaternion={q} castShadow {...(s ? sel(s) : {})}>
+      <mesh {...(key !== undefined ? { key } : {})} position={mid} quaternion={q} castShadow {...(s ? sel(s) : {})}>
         <cylinderGeometry args={[rad, rad, len, 8]} />
         <M c={c} s={s} m={0.6} ro={0.4} />
       </mesh>
@@ -78,7 +79,7 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
     ws.forEach((w, i) => {
       const g = wheelRefs.current[i], sp = spinRefs.current[i];
       if (!g || !sp) return;
-      const m = spec.mounts[i];
+      const m = spec.mounts[i]!;
       const yC = -(spec.restLength + ho - w.compression);
       g.position.set(m[0] + spec.cog[0], yC, m[2] + spec.cog[2]);
       g.rotation.y = i < 2 ? w.steer : 0;
@@ -390,13 +391,13 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
         );
       })}
       {/* wheels + suspension */}
-      {spec.mounts.map((_, i) => {
+      {spec.mounts.map((mount, i) => {
         const left = i % 2 === 0;
         const susp = P("suspension").p.type;
         const shockColor = susp === "coilover" || susp === "longtravel" ? "#e8711c" : susp === "air" ? "#111" : susp === "adjshocks" ? "#c8a21c" : "#2f6fd6";
         return (
           <group key={i}>
-            <group position={[(left ? 1 : -1) * (spec.track / 2 - 0.2), 0, spec.mounts[i][2] + spec.cog[2]]}>
+            <group position={[(left ? 1 : -1) * (spec.track / 2 - 0.2), 0, mount[2] + spec.cog[2]]}>
               <mesh ref={(el) => { shockRefs.current[i] = el; }} {...sel("suspension")}>
                 <cylinderGeometry args={[susp === "air" ? 0.08 : 0.045, susp === "air" ? 0.08 : 0.045, 1, 10]} />
                 <M c={shockColor} s="suspension" m={0.5} />
@@ -437,7 +438,7 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
               )}
             </group>
             {has("flares") && (
-              <mesh position={[(left ? 1 : -1) * (W / 2 + 0.03), bot + 0.1, spec.mounts[i][2] + spec.cog[2]]} {...sel("flares")}>
+              <mesh position={[(left ? 1 : -1) * (W / 2 + 0.03), bot + 0.1, mount[2] + spec.cog[2]]} {...sel("flares")}>
                 <boxGeometry args={[0.1, 0.08, r * 2.1]} />
                 <M c="#111" s="flares" />
               </mesh>

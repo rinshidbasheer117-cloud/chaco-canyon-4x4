@@ -30,7 +30,7 @@ export function installPart(slot: Slot, id: string): Result {
   if (cost > state.credits) return { ok: false, msg: `Need ${cost.toLocaleString()} cr` };
   const { build, removed } = validateBuild(cand);
   putBuild(build, { credits: state.credits - cost, ownedParts: cost ? [...state.ownedParts, part.id] : state.ownedParts });
-  return { ok: true, msg: removed.length ? `Removed incompatible: ${removed.map((r) => r.name).join(", ")}` : undefined };
+  return removed.length ? { ok: true, msg: `Removed incompatible: ${removed.map((r) => r.name).join(", ")}` } : { ok: true };
 }
 import { compatCtx as ctx } from "@/sim/build";
 
@@ -66,7 +66,7 @@ export function loadBuild(id: string): Result {
   if (cost > state.credits) return { ok: false, msg: `Parts cost ${cost.toLocaleString()} cr` };
   const newly = ALL_SLOTS.map((s) => getPart(sb.build, s)).filter((p) => !owned(p)).map((p) => p.id);
   set({ ...state, active: sb.build.vehicleId, credits: state.credits - cost, ownedParts: [...state.ownedParts, ...newly], current: { ...state.current, [sb.build.vehicleId]: sb.build } });
-  return { ok: true, msg: cost ? `Bought parts for ${cost.toLocaleString()} cr` : undefined };
+  return cost ? { ok: true, msg: `Bought parts for ${cost.toLocaleString()} cr` } : { ok: true };
 }
 export function updateSettings(p: Partial<Settings>) { set({ ...state, settings: { ...state.settings, ...p } }); }
 export function spend(n: number): boolean { if (n > state.credits) return false; set({ ...state, credits: state.credits - n }); return true; }

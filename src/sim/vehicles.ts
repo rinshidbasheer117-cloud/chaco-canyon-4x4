@@ -127,4 +127,4 @@ export const VEHICLES: VehicleDef[] = [
     brakeTorque: 8000, discRadius: 0.14, maxSteer: 0.55, cdA: 1.5, fuelTank: 65, radiator: 1100, intakeHeight: 0.5,
   },
 ];
-export const vehicleById = (id: string) => VEHICLES.find((v) => v.id === id) ?? VEHICLES[0];
+export const vehicleById = (id: string): VehicleDef => VEHICLES.find((v) => v.id === id) ?? VEHICLES[0]!;

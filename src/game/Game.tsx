@@ -48,20 +48,23 @@ function Particles({ simRef }: { simRef: React.MutableRefObject<VehicleSim> }) {
         const k = st.i++ % N;
         st.p[k * 3] = w.center.x + (Math.random() - 0.5) * 0.4; st.p[k * 3 + 1] = w.center.y - sim.spec.tyre.radius * 0.6; st.p[k * 3 + 2] = w.center.z + (Math.random() - 0.5) * 0.4;
         st.v[k * 3] = -sim.vel.x * 0.2 + (Math.random() - 0.5) * 2; st.v[k * 3 + 1] = 1 + Math.random() * (water ? 3 : 1.5); st.v[k * 3 + 2] = -sim.vel.z * 0.2 + (Math.random() - 0.5) * 2;
-        const col = water ? [0.8, 0.88, 0.92] : surf.color;
+        const col: [number, number, number] = water ? [0.8, 0.88, 0.92] : surf.color;
         st.c[k * 3] = col[0]; st.c[k * 3 + 1] = col[1]; st.c[k * 3 + 2] = col[2];
         st.life[k] = water || surf.id === "mud" ? 0.8 : 2.2;
       }
     }
     for (let k = 0; k < N; k++) {
-      if (st.life[k] <= 0) { st.p[k * 3 + 1] = -9999; continue; }
-      st.life[k] -= dt;
-      const heavy = st.life[k] < 1 ? 9.8 : 0.6;
-      st.v[k * 3 + 1] -= heavy * dt;
-      for (let a = 0; a < 3; a++) st.p[k * 3 + a] += st.v[k * 3 + a] * dt;
+      const lf = st.life[k] ?? 0;
+      if (lf <= 0) { st.p[k * 3 + 1] = -9999; continue; }
+      st.life[k] = lf - dt;
+      const heavy = st.life[k]! < 1 ? 9.8 : 0.6;
+      st.v[k * 3 + 1] = (st.v[k * 3 + 1] ?? 0) - heavy * dt;
+      for (let a = 0; a < 3; a++) st.p[k * 3 + a] = (st.p[k * 3 + a] ?? 0) + (st.v[k * 3 + a] ?? 0) * dt;
     }
-    pts.geometry.attributes.position.needsUpdate = true;
-    pts.geometry.attributes.color.needsUpdate = true;
+    const posAttr = pts.geometry.attributes["position"];
+    const colAttr = pts.geometry.attributes["color"];
+    if (posAttr) posAttr.needsUpdate = true;
+    if (colAttr) colAttr.needsUpdate = true;
   });
   return <primitive object={pts} frustumCulled={false} />;
 }
@@ -199,7 +202,7 @@ export default function Game() {
     if (!game.settings.autoWeather) return;
     const id = setInterval(() => {
       const opts = ["clear", "clear", "overcast", "rain", "dust"] as const;
-      updateSettings({ weather: opts[Math.floor(Math.random() * opts.length)] });
+      updateSettings({ weather: opts[Math.floor(Math.random() * opts.length)] ?? "clear" });
     }, 240000);
     return () => clearInterval(id);
   }, [game.settings.autoWeather]);
@@ -219,7 +222,7 @@ export default function Game() {
   };
 
   const actions = useMemo(() => ({
-    cam: () => setCam((c) => CAMS[(CAMS.indexOf(c) + 1) % CAMS.length]),
+    cam: () => setCam((c) => CAMS[(CAMS.indexOf(c) + 1) % CAMS.length] ?? "chase"),
     range: (r: "2H" | "4H" | "4L") => simRef.current.setRange(r),
     lock: (w: "front" | "rear" | "center") => simRef.current.toggleLock(w),
     reset: () => { const s = simRef.current; s.reset(s.pos.x, s.pos.z, s.yaw()); s.restartEngine(); },

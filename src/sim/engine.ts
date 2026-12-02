@@ -58,18 +58,20 @@ export const ENGINES: EngineDef[] = [
     idleRpm: 650, redlineRpm: 5000, valvetrainRpm: 5300, baseCurve: [[650, 260], [1600, 310], [3000, 320], [4200, 290], [5000, 250]],
     stockForced: NONE, engineBrake: 90, bsfc: 290 },
 ];
-export const engineById = (id: string) => ENGINES.find((e) => e.id === id) ?? ENGINES[0];
+export const engineById = (id: string): EngineDef => ENGINES.find((e) => e.id === id) ?? ENGINES[0]!;
 
 export function baseTorque(def: EngineDef, rpm: number) {
   const c = def.baseCurve;
-  if (rpm <= c[0][0]) return c[0][1] * Math.max(0.3, rpm / c[0][0]);
+  const first = c[0]!;
+  if (rpm <= first[0]) return first[1] * Math.max(0.3, rpm / first[0]);
   for (let i = 1; i < c.length; i++) {
-    if (rpm <= c[i][0]) {
-      const t = (rpm - c[i - 1][0]) / (c[i][0] - c[i - 1][0]);
-      return c[i - 1][1] + t * (c[i][1] - c[i - 1][1]);
+    const prev = c[i - 1]!, cur = c[i]!;
+    if (rpm <= cur[0]) {
+      const t = (rpm - prev[0]) / (cur[0] - prev[0]);
+      return prev[1] + t * (cur[1] - prev[1]);
     }
   }
-  const last = c[c.length - 1];
+  const last = c[c.length - 1]!;
   return last[1] * Math.max(0.2, 1 - (rpm - last[0]) / 2500);
 }
 

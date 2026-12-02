@@ -33,8 +33,8 @@ export function Hud({ tele: t, cam, actions, world }: { tele: Telemetry | null; 
   }, [world]);
   const warns = t ? [
     t.lean && "LEAN", t.knock && "KNOCK", t.knockRetard && "KNOCK RETARD", t.misfire && "MISFIRE", t.coolant > 112 && "OVERHEAT",
-    t.stalled && "STALLED", t.engineDamage > 0.05 && `ENGINE ${Math.round(t.engineDamage * 100)}%`, t.shaftDamage[0] >= 1 && "FRONT SHAFT BROKEN",
-    t.shaftDamage[1] >= 1 && "REAR SHAFT BROKEN", t.fuelPct < 10 && "LOW FUEL", t.transTemp > 120 && "TRANS HOT", t.winch && "WINCH ON",
+    t.stalled && "STALLED", t.engineDamage > 0.05 && `ENGINE ${Math.round(t.engineDamage * 100)}%`, (t.shaftDamage[0] ?? 0) >= 1 && "FRONT SHAFT BROKEN",
+    (t.shaftDamage[1] ?? 0) >= 1 && "REAR SHAFT BROKEN", t.fuelPct < 10 && "LOW FUEL", t.transTemp > 120 && "TRANS HOT", t.winch && "WINCH ON",
   ].filter(Boolean) as string[] : [];
   return (
     <>
