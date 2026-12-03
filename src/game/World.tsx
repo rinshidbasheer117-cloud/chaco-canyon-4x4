@@ -1,13 +1,38 @@
 // Open world rendering: chunked LOD terrain, instanced boulders & shrubs, water, sky, weather.
 import { useFrame, useThree } from "@react-three/fiber";
 import { Sky, Stars } from "@react-three/drei";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { BOULDERS, canyonTerrain, fbm, PONDS, POIS, RIVER_ZONE, SURFACES, terrainBaseHeight, WORLD_SIZE } from "@/sim/terrain";
+import { BOULDERS, canyonTerrain, fbm, PONDS, POIS, RIVER_ZONE, SURFACES, WORLD_SIZE } from "@/sim/terrain";
+import { bakedCanyonTerrain } from "@/sim/terrain-grid";
+import type { QualityConfig } from "./quality";
 
 export interface WorldState { time: number; weather: "clear" | "overcast" | "rain" | "dust"; wetness: number }
 
+// Pre-allocated scratch colors so Atmosphere.useFrame allocates nothing per frame.
+const FOG_DUST = new THREE.Color("#b98a5a");
+const FOG_CLEAR = new THREE.Color("#d9b48f");
+const FOG_OVERCAST = new THREE.Color("#8d9298");
+const FOG_SCRATCH = new THREE.Color();
+
 const CHUNK = 150;
+const GRID_N = Math.ceil(WORLD_SIZE / CHUNK);
+export const TOTAL_TERRAIN_CHUNKS = GRID_N * GRID_N;
+
+// Build order sorted closest-to-spawn first so the playable pad is ready immediately.
+const CHUNK_COORDS: readonly [number, number][] = (() => {
+  const list: [number, number][] = [];
+  for (let i = 0; i < GRID_N; i++) {
+    for (let j = 0; j < GRID_N; j++) {
+      const cx = -WORLD_SIZE / 2 + CHUNK / 2 + i * CHUNK;
+      const cz = -WORLD_SIZE / 2 + CHUNK / 2 + j * CHUNK;
+      list.push([cx, cz]);
+    }
+  }
+  list.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]));
+  return list;
+})();
+
 function chunkGeo(cx: number, cz: number, seg: number) {
   const g = new THREE.PlaneGeometry(CHUNK, CHUNK, seg, seg);
   g.rotateX(-Math.PI / 2);
@@ -16,9 +41,9 @@ function chunkGeo(cx: number, cz: number, seg: number) {
   const col = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i);
-    const h = terrainBaseHeight(x, z);
+    const h = bakedCanyonTerrain.baseHeight(x, z);
     p.setY(i, h);
-    const c = SURFACES[canyonTerrain.surface(x, z)].color;
+    const c = SURFACES[bakedCanyonTerrain.surface(x, z)].color;
     const strata = 0.9 + 0.1 * Math.sin(h * 1.3) + (fbm(x / 6, z / 6) - 0.5) * 0.18;
     col[i * 3] = c[0] * strata; col[i * 3 + 1] = c[1] * strata; col[i * 3 + 2] = c[2] * strata;
   }
@@ -27,24 +52,76 @@ function chunkGeo(cx: number, cz: number, seg: number) {
   return g;
 }
 
-function Terrain() {
-  const lods = useMemo(() => {
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
-    const out: THREE.LOD[] = [];
-    const n = Math.ceil(WORLD_SIZE / CHUNK);
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-      const cx = -WORLD_SIZE / 2 + CHUNK / 2 + i * CHUNK, cz = -WORLD_SIZE / 2 + CHUNK / 2 + j * CHUNK;
-      const lod = new THREE.LOD();
-      ([[72, 0], [24, 260]] as const).forEach(([seg, d]) => {
-        const m = new THREE.Mesh(chunkGeo(cx, cz, seg), mat);
-        m.receiveShadow = true;
-        lod.addLevel(m, d);
-      });
-      out.push(lod);
+function buildChunkLod(cx: number, cz: number, segHigh: number, segLow: number, lodDist: number, mat: THREE.MeshStandardMaterial) {
+  const lod = new THREE.LOD();
+  const mHigh = new THREE.Mesh(chunkGeo(cx, cz, segHigh), mat);
+  mHigh.receiveShadow = true;
+  lod.addLevel(mHigh, 0);
+  const mLow = new THREE.Mesh(chunkGeo(cx, cz, segLow), mat);
+  mLow.receiveShadow = true;
+  lod.addLevel(mLow, lodDist);
+  return lod;
+}
+
+function disposeGroupGeometries(group: THREE.Group) {
+  for (const child of [...group.children]) {
+    child.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) obj.geometry.dispose();
+    });
+    group.remove(child);
+  }
+}
+
+function Terrain({
+  segHigh,
+  segLow,
+  lodDist,
+  onProgress,
+}: {
+  segHigh: number;
+  segLow: number;
+  lodDist: number;
+  onProgress?: (ready: number, total: number) => void;
+}) {
+  const groupRef = useRef<THREE.Group>(null);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), []);
+  const nextIdx = useRef(0);
+  const progressCb = useRef(onProgress);
+  progressCb.current = onProgress;
+
+  useEffect(() => () => { mat.dispose(); }, [mat]);
+
+  useEffect(() => {
+    const grp = groupRef.current;
+    if (!grp) return;
+    disposeGroupGeometries(grp);
+    // Build the 4 chunks surrounding spawn synchronously so the pad is solid on frame 1.
+    const initial = Math.min(4, CHUNK_COORDS.length);
+    for (let i = 0; i < initial; i++) {
+      const pair = CHUNK_COORDS[i];
+      if (!pair) continue;
+      grp.add(buildChunkLod(pair[0], pair[1], segHigh, segLow, lodDist, mat));
     }
-    return out;
-  }, []);
-  return <>{lods.map((l, i) => <primitive key={i} object={l} />)}</>;
+    nextIdx.current = initial;
+    progressCb.current?.(initial, CHUNK_COORDS.length);
+    return () => { disposeGroupGeometries(grp); };
+  }, [segHigh, segLow, lodDist, mat]);
+
+  // Stream remaining chunks across frames (2 chunks per frame) to avoid a main-thread load freeze.
+  useFrame(() => {
+    const grp = groupRef.current;
+    if (!grp || nextIdx.current >= CHUNK_COORDS.length) return;
+    const end = Math.min(CHUNK_COORDS.length, nextIdx.current + 2);
+    for (let i = nextIdx.current; i < end; i++) {
+      const pair = CHUNK_COORDS[i];
+      if (!pair) continue;
+      grp.add(buildChunkLod(pair[0], pair[1], segHigh, segLow, lodDist, mat));
+    }
+    nextIdx.current = end;
+    progressCb.current?.(end, CHUNK_COORDS.length);
+  });
+
+  return <group ref={groupRef} />;
 }
 
 function Boulders() {
@@ -69,22 +146,23 @@ function Boulders() {
   return <primitive object={mesh} />;
 }
 
-function Shrubs() {
+function Shrubs({ maxCount }: { maxCount: number }) {
   const mesh = useMemo(() => {
     const pts: [number, number, number, number][] = [];
-    for (let i = 0; i < 2500 && pts.length < 700; i++) {
+    for (let i = 0; i < 3600 && pts.length < maxCount; i++) {
       const x = (Math.sin(i * 12.9898) * 43758.5453 % 1) * 400, z = (Math.sin(i * 78.233) * 12345.678 % 1) * 400;
       if (Math.hypot(x, z) < 100) continue;
-      const s = canyonTerrain.surface(x, z);
+      const s = bakedCanyonTerrain.surface(x, z);
       if (s !== "dirt" && s !== "gravel") continue;
-      pts.push([x, terrainBaseHeight(x, z), z, 0.6 + ((i * 7) % 10) / 8]);
+      pts.push([x, bakedCanyonTerrain.baseHeight(x, z), z, 0.6 + ((i * 7) % 10) / 8]);
     }
     const m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: "#5f6b3a", roughness: 1, flatShading: true }), pts.length);
     const o = new THREE.Object3D();
     pts.forEach(([x, y, z, s], i) => { o.position.set(x, y + s * 0.4, z); o.scale.set(s, s * 0.7, s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
     m.castShadow = true;
     return m;
-  }, []);
+  }, [maxCount]);
+  useEffect(() => () => { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); }, [mesh]);
   return <primitive object={mesh} />;
 }
 
@@ -120,7 +198,7 @@ function Landmarks({ discovered }: { discovered: string[] }) {
         </mesh>
       ))}
       {/* kiva ruins */}
-      <group position={[255, terrainBaseHeight(255, -300), -300]}>
+      <group position={[255, bakedCanyonTerrain.baseHeight(255, -300), -300]}>
         {Array.from({ length: 18 }).map((_, i) => (
           <mesh key={i} position={[Math.cos(i / 18 * Math.PI * 2) * 7, 0.8, Math.sin(i / 18 * Math.PI * 2) * 7]} castShadow>
             <boxGeometry args={[2.2, 1.6 + (i % 3) * 0.5, 0.8]} /><meshStandardMaterial color="#b98a62" roughness={1} />
@@ -131,7 +209,15 @@ function Landmarks({ discovered }: { discovered: string[] }) {
   );
 }
 
-export function Atmosphere({ world, target }: { world: React.MutableRefObject<WorldState>; target: () => THREE.Vector3 }) {
+export function Atmosphere({
+  world,
+  target,
+  quality,
+}: {
+  world: React.MutableRefObject<WorldState>;
+  target: () => THREE.Vector3;
+  quality: QualityConfig;
+}) {
   const sun = useRef<THREE.DirectionalLight>(null);
   const hemi = useRef<THREE.HemisphereLight>(null);
   const { scene, camera } = useThree();
@@ -160,10 +246,15 @@ export function Atmosphere({ world, target }: { world: React.MutableRefObject<Wo
       sun.current.color.setHSL(0.09, 0.6, 0.6 + 0.3 * Math.min(1, elev * 2));
     }
     if (hemi.current) hemi.current.intensity = 0.12 + 0.55 * day * (0.6 + 0.4 * over);
-    const fogCol = new THREE.Color(w.weather === "dust" ? "#b98a5a" : w.weather === "clear" ? "#d9b48f" : "#8d9298").multiplyScalar(0.12 + 0.88 * day);
+    const baseFog = w.weather === "dust" ? FOG_DUST : w.weather === "clear" ? FOG_CLEAR : FOG_OVERCAST;
+    FOG_SCRATCH.copy(baseFog).multiplyScalar(0.12 + 0.88 * day);
     const fog = scene.fog as THREE.Fog | null;
-    if (fog) { fog.color.copy(fogCol); fog.near = w.weather === "dust" ? 10 : 60; fog.far = w.weather === "dust" ? 120 : w.weather === "clear" ? 650 : 280; }
-    if (scene.background instanceof THREE.Color) scene.background.copy(fogCol);
+    if (fog) {
+      fog.color.copy(FOG_SCRATCH);
+      fog.near = w.weather === "dust" ? 10 : 60;
+      fog.far = w.weather === "dust" ? 120 : w.weather === "clear" ? quality.viewDistance : Math.min(280, quality.viewDistance);
+    }
+    if (scene.background instanceof THREE.Color) scene.background.copy(FOG_SCRATCH);
     const mat = skyRef.current?.material as THREE.ShaderMaterial | undefined;
     const sunU = mat?.uniforms?.["sunPosition"];
     if (sunU) sunU.value.copy(sunPos.current);
@@ -184,12 +275,43 @@ export function Atmosphere({ world, target }: { world: React.MutableRefObject<Wo
       <Sky ref={skyRef as never} distance={4000} sunPosition={[1, 0.5, 0.3]} turbidity={6} rayleigh={1.2} />
       <Stars radius={600} depth={50} count={2500} factor={6} fade />
       <hemisphereLight ref={hemi} args={["#ffe9cc", "#6b4a33", 0.5]} />
-      <directionalLight ref={sun} castShadow shadow-mapSize={[1024, 1024]} shadow-camera-left={-50} shadow-camera-right={50} shadow-camera-top={50} shadow-camera-bottom={-50} shadow-camera-far={300} />
+      <directionalLight
+        key={`sun-${quality.shadows}-${quality.shadowMapSize}`}
+        ref={sun}
+        castShadow={quality.shadows}
+        shadow-mapSize={[quality.shadowMapSize, quality.shadowMapSize]}
+        shadow-camera-left={-50}
+        shadow-camera-right={50}
+        shadow-camera-top={50}
+        shadow-camera-bottom={-50}
+        shadow-camera-far={300}
+      />
       <primitive object={rain} />
     </>
   );
 }
 
-export function World({ discovered }: { discovered: string[] }) {
-  return (<><Terrain /><Boulders /><Shrubs /><Water /><Landmarks discovered={discovered} /></>);
+export function World({
+  discovered,
+  quality,
+  onTerrainProgress,
+}: {
+  discovered: string[];
+  quality: QualityConfig;
+  onTerrainProgress?: (ready: number, total: number) => void;
+}) {
+  return (
+    <>
+      <Terrain
+        segHigh={quality.terrainSegHigh}
+        segLow={quality.terrainSegLow}
+        lodDist={quality.terrainLodDist}
+        {...(onTerrainProgress ? { onProgress: onTerrainProgress } : {})}
+      />
+      <Boulders />
+      <Shrubs maxCount={quality.vegetationCount} />
+      <Water />
+      <Landmarks discovered={discovered} />
+    </>
+  );
 }

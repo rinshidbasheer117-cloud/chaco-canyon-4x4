@@ -1,7 +1,7 @@
 // Procedural vehicle model drawn in the chassis frame from the derived spec.
 // Ride height, wheel positions, tyre size, track and every exterior part come from the spec/sim state.
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
-import { useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { getPart, IN, type VehicleSpec } from "@/sim/build";
 import type { Slot } from "@/sim/parts";
@@ -21,6 +21,71 @@ export interface ModelProps {
 
 const LIME = new THREE.Color("#b6f03c");
 const MUD = new THREE.Color("#4a3523");
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
+const BLACK = new THREE.Color("#000000");
+
+// Shared material cache hoisted out of component render so highlight/prop updates
+// never recreate Three.js materials or trigger shader recompiles.
+const MAT_CACHE = new Map<string, THREE.MeshStandardMaterial>();
+
+function getStdMat(c: string, m = 0.3, ro = 0.6, e?: string, highlighted = false): THREE.MeshStandardMaterial {
+  const emKey = highlighted ? "LIME" : e ?? "";
+  const key = `${c}|${m}|${ro}|${emKey}`;
+  let mat = MAT_CACHE.get(key);
+  if (!mat) {
+    mat = new THREE.MeshStandardMaterial({
+      color: c,
+      metalness: m,
+      roughness: ro,
+      emissive: highlighted ? LIME : e ? new THREE.Color(e) : BLACK,
+      emissiveIntensity: highlighted ? 0.6 : e ? 2 : 0,
+    });
+    MAT_CACHE.set(key, mat);
+  }
+  return mat;
+}
+
+interface SelHandlers {
+  onClick?: (e: ThreeEvent<MouseEvent>) => void;
+  onPointerOver?: (e: ThreeEvent<PointerEvent>) => void;
+  onPointerOut?: () => void;
+}
+
+function TubeSegment({
+  a,
+  b,
+  rad,
+  c,
+  s,
+  highlight,
+  handlers,
+}: {
+  a: [number, number, number];
+  b: [number, number, number];
+  rad: number;
+  c: string;
+  s?: Slot | undefined;
+  highlight?: Slot | null | undefined;
+  handlers: SelHandlers;
+}) {
+  const ax = a[0], ay = a[1], az = a[2];
+  const bx = b[0], by = b[1], bz = b[2];
+  const { mid, len, q } = useMemo(() => {
+    const va = new THREE.Vector3(ax, ay, az);
+    const vb = new THREE.Vector3(bx, by, bz);
+    const m = va.clone().add(vb).multiplyScalar(0.5);
+    const length = va.distanceTo(vb);
+    const dir = vb.clone().sub(va).normalize();
+    const quat = new THREE.Quaternion().setFromUnitVectors(UP_AXIS, dir);
+    return { mid: m, len: length, q: quat };
+  }, [ax, ay, az, bx, by, bz]);
+  const mat = getStdMat(c, 0.6, 0.4, undefined, Boolean(s && highlight === s));
+  return (
+    <mesh position={mid} quaternion={q} castShadow material={mat} {...handlers}>
+      <cylinderGeometry args={[rad, rad, len, 8]} />
+    </mesh>
+  );
+}
 
 function Anim({ slot, installAnim, children }: { slot: Slot; installAnim?: ModelProps["installAnim"]; children: ReactNode }) {
   const g = useRef<THREE.Group>(null);
@@ -48,6 +113,7 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
   const has = (s: Slot) => !P(s).id.endsWith(":stock");
   const paint = useMemo(() => new THREE.MeshStandardMaterial({ color: v.body.color, metalness: 0.45, roughness: 0.5 }), [v.body.color]);
   const base = useMemo(() => new THREE.Color(v.body.color), [v.body.color]);
+  useEffect(() => () => { paint.dispose(); }, [paint]);
   const wheelRefs = useRef<(THREE.Group | null)[]>([]);
   const spinRefs = useRef<(THREE.Group | null)[]>([]);
   const shockRefs = useRef<(THREE.Mesh | null)[]>([]);
@@ -55,23 +121,11 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
   const hood = useRef<THREE.Group>(null);
   const root = useRef<THREE.Group>(null);
 
-  const sel = (s: Slot) => onSelect ? { onClick: (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onSelect(s); }, onPointerOver: (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); document.body.style.cursor = "pointer"; }, onPointerOut: () => { document.body.style.cursor = ""; } } : {};
-  const M = ({ c, s, m = 0.3, ro = 0.6, e }: { c: string; s?: Slot | undefined; m?: number; ro?: number; e?: string | undefined }) => {
-    const em = s && highlight === s ? LIME : e ? new THREE.Color(e) : "#000000";
-    return <meshStandardMaterial color={c} metalness={m} roughness={ro} emissive={em} emissiveIntensity={s && highlight === s ? 0.6 : e ? 2 : 0} />;
-  };
-  const tube = (a: [number, number, number], b: [number, number, number], rad: number, c: string, s?: Slot, key?: string | number) => {
-    const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
-    const mid = va.clone().add(vb).multiplyScalar(0.5);
-    const len = va.distanceTo(vb);
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), vb.clone().sub(va).normalize());
-    return (
-      <mesh {...(key !== undefined ? { key } : {})} position={mid} quaternion={q} castShadow {...(s ? sel(s) : {})}>
-        <cylinderGeometry args={[rad, rad, len, 8]} />
-        <M c={c} s={s} m={0.6} ro={0.4} />
-      </mesh>
-    );
-  };
+  const sel = (s: Slot): SelHandlers => onSelect ? { onClick: (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onSelect(s); }, onPointerOver: (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); document.body.style.cursor = "pointer"; }, onPointerOut: () => { document.body.style.cursor = ""; } } : {};
+  const mat = (c: string, s?: Slot, m = 0.3, ro = 0.6, e?: string) => getStdMat(c, m, ro, e, Boolean(s && highlight === s));
+  const tube = (a: [number, number, number], b: [number, number, number], rad: number, c: string, s?: Slot, key?: string | number) => (
+    <TubeSegment {...(key !== undefined ? { key } : {})} a={a} b={b} rad={rad} c={c} s={s} highlight={highlight} handlers={s ? sel(s) : {}} />
+  );
 
   useFrame(() => {
     const ws = wheels();
@@ -117,9 +171,8 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
       {/* frame */}
       <group {...sel("skidPlates")}>
         {[-1, 1].map((sx) => (
-          <mesh key={sx} position={[sx * W * 0.3, 0.04, (zF + v.body.overhangF * 0.8 + zR - v.body.overhangR * 0.8) / 2]} castShadow>
+          <mesh key={sx} position={[sx * W * 0.3, 0.04, (zF + v.body.overhangF * 0.8 + zR - v.body.overhangR * 0.8) / 2]} castShadow material={mat("#1b1c1e")}>
             <boxGeometry args={[0.09, 0.16, L * 0.92]} />
-            <M c="#1b1c1e" />
           </mesh>
         ))}
       </group>
@@ -140,9 +193,8 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
           <mesh position={[0, bot + lowerH / 2, fz - 0.05]} castShadow material={paint}>
             <boxGeometry args={[W - 0.44, lowerH, 0.1]} />
           </mesh>
-          <mesh position={[0, bot + lowerH * 0.55, fz + 0.005]}>
+          <mesh position={[0, bot + lowerH * 0.55, fz + 0.005]} material={mat("#16181b", undefined, 0.5, 0.6)}>
             <boxGeometry args={[W * 0.52, lowerH * 0.5, 0.02]} />
-            <M c="#16181b" m={0.5} ro={0.6} />
           </mesh>
         </group>
       )}
@@ -162,14 +214,12 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
           <mesh position={[0, cabinH / 2, 0]} castShadow material={paint}>
             <boxGeometry args={[W * 0.94, cabinH, cabinLen]} />
           </mesh>
-          <mesh position={[0, cabinH * 0.55, cabinLen / 2 + 0.005]}>
+          <mesh position={[0, cabinH * 0.55, cabinLen / 2 + 0.005]} material={mat(glass, undefined, 0.9, 0.1)}>
             <boxGeometry args={[W * 0.84, cabinH * 0.6, 0.02]} />
-            <M c={glass} m={0.9} ro={0.1} />
           </mesh>
           {[-1, 1].map((sx) => (
-            <mesh key={sx} position={[sx * (W * 0.47 + 0.005), cabinH * 0.58, 0]}>
+            <mesh key={sx} position={[sx * (W * 0.47 + 0.005), cabinH * 0.58, 0]} material={mat(glass, undefined, 0.9, 0.1)}>
               <boxGeometry args={[0.02, cabinH * 0.5, cabinLen * 0.86]} />
-              <M c={glass} m={0.9} ro={0.1} />
             </mesh>
           ))}
         </group>
@@ -189,9 +239,8 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
       )}
       {/* expedition habitat */}
       {style === "expedition" && (
-        <mesh position={[0, bot + lowerH + H * 0.55, (cabinZ - cabinLen / 2 - 0.1 + rz) / 2]} castShadow>
+        <mesh position={[0, bot + lowerH + H * 0.55, (cabinZ - cabinLen / 2 - 0.1 + rz) / 2]} castShadow material={mat("#e8e2d2", undefined, 0.3, 0.8)}>
           <boxGeometry args={[W * 1.02, H * 1.1, cabinZ - cabinLen / 2 - 0.1 - rz]} />
-          <M c="#e8e2d2" ro={0.8} />
         </mesh>
       )}
       {/* tube cage for buggy / crawler */}
@@ -207,9 +256,8 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
           {tube([-W * 0.38, bot + H, cabinZ + cabinLen * 0.25], [W * 0.38, bot + H, cabinZ + cabinLen * 0.25], 0.03, "#222")}
           {/* seats */}
           {[-1, 1].map((sx) => (
-            <mesh key={sx} position={[sx * W * 0.2, bot + lowerH + 0.3, cabinZ]}>
+            <mesh key={sx} position={[sx * W * 0.2, bot + lowerH + 0.3, cabinZ]} material={mat("#151515")}>
               <boxGeometry args={[0.45, 0.6, 0.15]} />
-              <M c="#151515" />
             </mesh>
           ))}
         </group>
@@ -225,71 +273,60 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
       {/* engine bay */}
       <Anim slot="engine" installAnim={installAnim}>
         <group position={[0, bot + lowerH - engSize * 0.5, engineZ]} {...sel("engine")}>
-          <mesh castShadow>
+          <mesh castShadow material={mat(e.diesel ? "#3a3f44" : "#7b7f86", "engine", 0.7, 0.35)}>
             <boxGeometry args={[engSize * 1.1, engSize, engSize * 1.4]} />
-            <M c={e.diesel ? "#3a3f44" : "#7b7f86"} s="engine" m={0.7} ro={0.35} />
           </mesh>
-          <mesh position={[0, engSize * 0.55, 0]}>
+          <mesh position={[0, engSize * 0.55, 0]} material={mat(e.displacement > 5 ? "#9b1f1f" : "#202326", "cylinderHead")}>
             <boxGeometry args={[engSize * 0.9, 0.08, engSize * 1.2]} />
-            <M c={e.displacement > 5 ? "#9b1f1f" : "#202326"} s="cylinderHead" />
           </mesh>
           {spec.engine.forced.kind === "turbo" && (
             <group position={[engSize * 0.7, 0, engSize * 0.2]} {...sel("turbo")}>
-              <mesh rotation={[0, 0, Math.PI / 2]}>
+              <mesh rotation={[0, 0, Math.PI / 2]} material={mat("#b8b2a6", "turbo", 0.9, 0.3)}>
                 <torusGeometry args={[0.07 + spec.engine.forced.maxBoost * 0.025, 0.04, 8, 16]} />
-                <M c="#b8b2a6" s="turbo" m={0.9} ro={0.3} />
               </mesh>
             </group>
           )}
           {spec.engine.forced.kind === "super" && (
-            <mesh position={[0, engSize * 0.7, 0]} {...sel("supercharger")}>
+            <mesh position={[0, engSize * 0.7, 0]} material={mat("#c9c9c9", "supercharger", 0.9, 0.25)} {...sel("supercharger")}>
               <boxGeometry args={[engSize * 0.6, 0.18, engSize * 0.9]} />
-              <M c="#c9c9c9" s="supercharger" m={0.9} ro={0.25} />
             </mesh>
           )}
-          <mesh position={[-engSize * 0.7, engSize * 0.3, 0]} {...sel("intake")}>
+          <mesh position={[-engSize * 0.7, engSize * 0.3, 0]} material={mat(has("intake") ? "#c43" : "#222", "intake")} {...sel("intake")}>
             <cylinderGeometry args={[0.06, 0.06, 0.25, 10]} />
-            <M c={has("intake") ? "#c43" : "#222"} s="intake" />
           </mesh>
-          <mesh position={[0, engSize * 0.2, -engSize * 0.8]} {...sel("ecu")}>
+          <mesh position={[0, engSize * 0.2, -engSize * 0.8]} material={mat(has("ecu") ? "#b6f03c" : "#444", "ecu")} {...sel("ecu")}>
             <boxGeometry args={[0.18, 0.06, 0.12]} />
-            <M c={has("ecu") ? "#b6f03c" : "#444"} s="ecu" />
           </mesh>
         </group>
       </Anim>
       {spec.engine.forced.kind !== "none" && (
-        <mesh position={[0, bot + lowerH * 0.5, fz - 0.06]} {...sel("intercooler")}>
+        <mesh position={[0, bot + lowerH * 0.5, fz - 0.06]} material={mat("#9aa0a6", "intercooler", 0.8, 0.4)} {...sel("intercooler")}>
           <boxGeometry args={[W * 0.6, lowerH * 0.5, 0.06]} />
-          <M c="#9aa0a6" s="intercooler" m={0.8} ro={0.4} />
         </mesh>
       )}
       {/* lights */}
       {[-1, 1].map((sx) => (
         <group key={sx}>
-          <mesh position={[sx * W * 0.36, bot + lowerH * 0.75, fz + 0.005]}>
+          <mesh position={[sx * W * 0.36, bot + lowerH * 0.75, fz + 0.005]} material={mat("#fff6d8", undefined, 0.3, 0.6, lightsOn ? "#fff1c0" : undefined)}>
             <boxGeometry args={[0.22, 0.1, 0.02]} />
-            <M c="#fff6d8" e={lightsOn ? "#fff1c0" : undefined} />
           </mesh>
-          <mesh position={[sx * W * 0.42, bot + lowerH * 0.75, rz - 0.005]}>
+          <mesh position={[sx * W * 0.42, bot + lowerH * 0.75, rz - 0.005]} material={mat("#7a1010", undefined, 0.3, 0.6, "#ff2010")}>
             <boxGeometry args={[0.14, 0.12, 0.02]} />
-            <M c="#7a1010" e="#ff2010" />
           </mesh>
         </group>
       ))}
       {/* exterior parts */}
       {has("frontBumper") && (
         <Anim slot="frontBumper" installAnim={installAnim}>
-          <mesh position={[0, 0.25 + spec.ext.bumperBottomF + 0.1, fz + spec.ext.bumperExtF * 0.5]} castShadow {...sel("frontBumper")}>
+          <mesh position={[0, 0.25 + spec.ext.bumperBottomF + 0.1, fz + spec.ext.bumperExtF * 0.5]} castShadow material={mat("#1e1f21", "frontBumper", 0.6, 0.5)} {...sel("frontBumper")}>
             <boxGeometry args={[W * (P("frontBumper").id.includes("stubby") ? 0.7 : 1.02), 0.24, 0.22]} />
-            <M c="#1e1f21" s="frontBumper" m={0.6} ro={0.5} />
           </mesh>
         </Anim>
       )}
       {has("rearBumper") && (
         <Anim slot="rearBumper" installAnim={installAnim}>
-          <mesh position={[0, 0.25 + spec.ext.bumperBottomR + 0.1, rz - 0.06]} castShadow {...sel("rearBumper")}>
+          <mesh position={[0, 0.25 + spec.ext.bumperBottomR + 0.1, rz - 0.06]} castShadow material={mat("#1e1f21", "rearBumper", 0.6, 0.5)} {...sel("rearBumper")}>
             <boxGeometry args={[W * 1.02, 0.22, 0.2]} />
-            <M c="#1e1f21" s="rearBumper" m={0.6} ro={0.5} />
           </mesh>
         </Anim>
       )}
@@ -303,9 +340,8 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
       )}
       {has("winch") && (
         <Anim slot="winch" installAnim={installAnim}>
-          <mesh position={[0, 0.42 + spec.ext.bumperBottomF, fz + 0.12]} rotation={[0, 0, Math.PI / 2]} {...sel("winch")}>
+          <mesh position={[0, 0.42 + spec.ext.bumperBottomF, fz + 0.12]} rotation={[0, 0, Math.PI / 2]} material={mat("#333", "winch", 0.7)} {...sel("winch")}>
             <cylinderGeometry args={[0.09, 0.09, 0.5, 12]} />
-            <M c="#333" s="winch" m={0.7} />
           </mesh>
         </Anim>
       )}
@@ -318,34 +354,30 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
       )}
       {has("roofRack") && (
         <Anim slot="roofRack" installAnim={installAnim}>
-          <mesh position={[0, bot + H + 0.06 + (style === "expedition" ? H * 0.15 : 0), cabinZ - 0.1]} {...sel("roofRack")}>
+          <mesh position={[0, bot + H + 0.06 + (style === "expedition" ? H * 0.15 : 0), cabinZ - 0.1]} material={mat("#151515", "roofRack")} {...sel("roofRack")}>
             <boxGeometry args={[W * 0.9, 0.05, Math.max(cabinLen, 1.2)]} />
-            <M c="#151515" s="roofRack" />
           </mesh>
         </Anim>
       )}
       {has("roofTent") && (
         <Anim slot="roofTent" installAnim={installAnim}>
-          <mesh position={[0, bot + H + 0.25, cabinZ - 0.1]} castShadow {...sel("roofTent")}>
+          <mesh position={[0, bot + H + 0.25, cabinZ - 0.1]} castShadow material={mat("#d8d4c8", "roofTent", 0.3, 0.8)} {...sel("roofTent")}>
             <boxGeometry args={[W * 0.88, 0.3, 2.1]} />
-            <M c="#d8d4c8" s="roofTent" ro={0.8} />
           </mesh>
         </Anim>
       )}
       {has("lightBar") && (
         <Anim slot="lightBar" installAnim={installAnim}>
-          <mesh position={[0, bot + H + 0.12, cabinZ + cabinLen / 2 - 0.05]} {...sel("lightBar")}>
+          <mesh position={[0, bot + H + 0.12, cabinZ + cabinLen / 2 - 0.05]} material={mat("#222", "lightBar", 0.3, 0.6, lightsOn ? "#f4f8ff" : undefined)} {...sel("lightBar")}>
             <boxGeometry args={[W * 0.8, 0.08, 0.08]} />
-            <M c="#222" s="lightBar" e={lightsOn ? "#f4f8ff" : undefined} />
           </mesh>
         </Anim>
       )}
       {has("auxLights") && (
         <Anim slot="auxLights" installAnim={installAnim}>
           {[-1, 1].map((sx) => (
-            <mesh key={sx} position={[sx * W * 0.25, 0.62 + spec.ext.bumperBottomF, fz + 0.18]} rotation={[Math.PI / 2, 0, 0]} {...sel("auxLights")}>
+            <mesh key={sx} position={[sx * W * 0.25, 0.62 + spec.ext.bumperBottomF, fz + 0.18]} rotation={[Math.PI / 2, 0, 0]} material={mat("#222", "auxLights", 0.3, 0.6, lightsOn ? "#fff6dc" : undefined)} {...sel("auxLights")}>
               <cylinderGeometry args={[0.08, 0.08, 0.08, 12]} />
-              <M c="#222" s="auxLights" e={lightsOn ? "#fff6dc" : undefined} />
             </mesh>
           ))}
         </Anim>
@@ -359,38 +391,33 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
       )}
       {has("skidPlates") && (
         <Anim slot="skidPlates" installAnim={installAnim}>
-          <mesh position={[0, -0.07, (engineZ + 0) / 2]} {...sel("skidPlates")}>
+          <mesh position={[0, -0.07, (engineZ + 0) / 2]} material={mat(P("skidPlates").id.includes("alu") ? "#c0c4c8" : "#3b3d40", "skidPlates", 0.8)} {...sel("skidPlates")}>
             <boxGeometry args={[W * 0.6, 0.02, Math.abs(engineZ) + 1.2]} />
-            <M c={P("skidPlates").id.includes("alu") ? "#c0c4c8" : "#3b3d40"} s="skidPlates" m={0.8} />
           </mesh>
         </Anim>
       )}
       {has("spareCarrier") && (
         <Anim slot="spareCarrier" installAnim={installAnim}>
-          <mesh position={[0, bot + lowerH + 0.15, rz - 0.25]} rotation={[Math.PI / 2, 0, 0]} {...sel("spareCarrier")}>
+          <mesh position={[0, bot + lowerH + 0.15, rz - 0.25]} rotation={[Math.PI / 2, 0, 0]} material={mat("#151515", "spareCarrier", 0.3, 0.9)} {...sel("spareCarrier")}>
             <cylinderGeometry args={[r, r, spec.tyre.width, 20]} />
-            <M c="#151515" s="spareCarrier" ro={0.9} />
           </mesh>
         </Anim>
       )}
       {has("recovery") && (
         <Anim slot="recovery" installAnim={installAnim}>
           {[-1, 1].map((sx) => (
-            <mesh key={sx} position={[sx * (W * 0.5 + 0.03), bot + lowerH + 0.3, rz + 0.8]} {...sel("recovery")}>
+            <mesh key={sx} position={[sx * (W * 0.5 + 0.03), bot + lowerH + 0.3, rz + 0.8]} material={mat("#e86a1c", "recovery")} {...sel("recovery")}>
               <boxGeometry args={[0.04, 0.3, 1.1]} />
-              <M c="#e86a1c" s="recovery" />
             </mesh>
           ))}
         </Anim>
       )}
       {/* driveline: transfer case, driveshafts, diffs, exhaust */}
-      <mesh position={[0, -0.02, 0.2]} {...sel("transferCase")}>
+      <mesh position={[0, -0.02, 0.2]} material={mat("#4a4d52", "transferCase", 0.7)} {...sel("transferCase")}>
         <boxGeometry args={[0.3, 0.22, 0.35]} />
-        <M c="#4a4d52" s="transferCase" m={0.7} />
       </mesh>
-      <mesh position={[0, 0.0, 0.6]} {...sel("transmission")}>
+      <mesh position={[0, 0.0, 0.6]} material={mat("#55585d", "transmission", 0.7)} {...sel("transmission")}>
         <boxGeometry args={[0.35, 0.3, 0.6]} />
-        <M c="#55585d" s="transmission" m={0.7} />
       </mesh>
       {tube([0, -0.04, 0.2], [0, -spec.restLength * 0.6, zF], 0.04, "#2b2b2b", "driveshaft")}
       {tube([0, -0.04, 0.2], [0, -spec.restLength * 0.6, zR], 0.04, "#2b2b2b", "driveshaft")}
@@ -401,14 +428,12 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
         const z = a === 0 ? zF : zR;
         const slot: Slot = a === 0 ? "frontDiff" : "rearDiff";
         return solid ? (
-          <mesh key={a} ref={(el) => { axleRefs.current[a] = el; }} position={[0, -spec.restLength * 0.6, z]} rotation={[0, 0, Math.PI / 2]} {...sel("axles")}>
+          <mesh key={a} ref={(el) => { axleRefs.current[a] = el; }} position={[0, -spec.restLength * 0.6, z]} rotation={[0, 0, Math.PI / 2]} material={mat("#3a3c3f", "axles", 0.6)} {...sel("axles")}>
             <cylinderGeometry args={[0.055, 0.055, spec.track, 10]} />
-            <M c="#3a3c3f" s="axles" m={0.6} />
           </mesh>
         ) : (
-          <mesh key={a} position={[0, -spec.restLength * 0.35, z]} {...sel(slot)}>
+          <mesh key={a} position={[0, -spec.restLength * 0.35, z]} material={mat("#3a3c3f", slot, 0.6)} {...sel(slot)}>
             <sphereGeometry args={[0.14, 12, 10]} />
-            <M c="#3a3c3f" s={slot} m={0.6} />
           </mesh>
         );
       })}
@@ -417,52 +442,45 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
         const left = i % 2 === 0;
         const susp = P("suspension").p.type;
         const shockColor = susp === "coilover" || susp === "longtravel" ? "#e8711c" : susp === "air" ? "#111" : susp === "adjshocks" ? "#c8a21c" : "#2f6fd6";
+        const discR = Math.min(spec.tyre.rimRadius - 0.03, v.discRadius + 0.04 + getPart(spec.build, "brakeDiscs").p.radiusAdd);
         return (
           <group key={i}>
             <group position={[(left ? 1 : -1) * (spec.track / 2 - 0.2), 0, mount[2] + spec.cog[2]]}>
-              <mesh ref={(el) => { shockRefs.current[i] = el; }} {...sel("suspension")}>
+              <mesh ref={(el) => { shockRefs.current[i] = el; }} material={mat(shockColor, "suspension", 0.5)} {...sel("suspension")}>
                 <cylinderGeometry args={[susp === "air" ? 0.08 : 0.045, susp === "air" ? 0.08 : 0.045, 1, 10]} />
-                <M c={shockColor} s="suspension" m={0.5} />
               </mesh>
             </group>
             <group ref={(el) => { wheelRefs.current[i] = el; }}>
               <group ref={(el) => { spinRefs.current[i] = el; }}>
-                <mesh rotation={[0, 0, Math.PI / 2]} castShadow {...sel("tyre")}>
+                <mesh rotation={[0, 0, Math.PI / 2]} castShadow material={mat("#141414", "tyre", 0, 0.95)} {...sel("tyre")}>
                   <cylinderGeometry args={[r, r, spec.tyre.width, 28]} />
-                  <M c="#141414" s="tyre" ro={0.95} m={0} />
                 </mesh>
                 {[0, 1, 2, 3, 4, 5].map((k) => (
-                  <mesh key={k} rotation={[(k * Math.PI) / 6, 0, 0]}>
+                  <mesh key={k} rotation={[(k * Math.PI) / 6, 0, 0]} material={mat("#1f1f1f", undefined, 0, 0.98)}>
                     <boxGeometry args={[spec.tyre.width * 0.94, r * 2 + 0.028, 0.055]} />
-                    <M c="#1f1f1f" ro={0.98} m={0} />
                   </mesh>
                 ))}
-                <mesh rotation={[0, 0, Math.PI / 2]} position={[(left ? 1 : -1) * 0.01, 0, 0]} {...sel("wheel")}>
+                <mesh rotation={[0, 0, Math.PI / 2]} position={[(left ? 1 : -1) * 0.01, 0, 0]} material={mat({ steel: "#2a2a2a", alloy: "#a8adb3", forged: "#3d3f44", beadlock: "#1a1a1a" }[spec.tyre.material], "wheel", 0.85, 0.3)} {...sel("wheel")}>
                   <cylinderGeometry args={[spec.tyre.rimRadius, spec.tyre.rimRadius, spec.tyre.width + 0.02, 8]} />
-                  <M c={{ steel: "#2a2a2a", alloy: "#a8adb3", forged: "#3d3f44", beadlock: "#1a1a1a" }[spec.tyre.material]} s="wheel" m={0.85} ro={0.3} />
                 </mesh>
                 {spec.tyre.beadlock && (
-                  <mesh rotation={[0, 0, Math.PI / 2]}>
+                  <mesh rotation={[0, 0, Math.PI / 2]} material={mat("#b6f03c")}>
                     <torusGeometry args={[spec.tyre.rimRadius, 0.02, 6, 24]} />
-                    <M c="#b6f03c" />
                   </mesh>
                 )}
               </group>
-              <mesh rotation={[0, 0, Math.PI / 2]} position={[(left ? -1 : 1) * (spec.tyre.width / 2 - 0.02), 0, 0]} {...sel("brakeDiscs")}>
-                <cylinderGeometry args={[Math.min(spec.tyre.rimRadius - 0.03, v.discRadius + 0.04 + getPart(spec.build, "brakeDiscs").p.radiusAdd), Math.min(spec.tyre.rimRadius - 0.03, v.discRadius + 0.04 + getPart(spec.build, "brakeDiscs").p.radiusAdd), 0.03, 20]} />
-                <M c="#8d8f92" s="brakeDiscs" m={0.9} ro={0.35} />
+              <mesh rotation={[0, 0, Math.PI / 2]} position={[(left ? -1 : 1) * (spec.tyre.width / 2 - 0.02), 0, 0]} material={mat("#8d8f92", "brakeDiscs", 0.9, 0.35)} {...sel("brakeDiscs")}>
+                <cylinderGeometry args={[discR, discR, 0.03, 20]} />
               </mesh>
               {has("mudFlaps") && i >= 2 && (
-                <mesh position={[0, -r * 0.4, -r - 0.05]}>
+                <mesh position={[0, -r * 0.4, -r - 0.05]} material={mat("#0f0f0f")}>
                   <boxGeometry args={[spec.tyre.width, r * 0.8, 0.01]} />
-                  <M c="#0f0f0f" />
                 </mesh>
               )}
             </group>
             {has("flares") && (
-              <mesh position={[(left ? 1 : -1) * (W / 2 + 0.03), bot + 0.1, mount[2] + spec.cog[2]]} {...sel("flares")}>
+              <mesh position={[(left ? 1 : -1) * (W / 2 + 0.03), bot + 0.1, mount[2] + spec.cog[2]} material={mat("#111", "flares")} {...sel("flares")}>
                 <boxGeometry args={[0.1, 0.08, r * 2.1]} />
-                <M c="#111" s="flares" />
               </mesh>
             )}
           </group>

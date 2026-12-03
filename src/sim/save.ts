@@ -3,9 +3,11 @@ import { stockBuild, validateBuild, type Build } from "./build";
 import { VEHICLES } from "./vehicles";
 
 export interface SavedBuild { id: string; name: string; build: Build; savedAt: number }
+export type GraphicsPreset = "low" | "medium" | "high" | "ultra";
 export interface Settings {
   damage: boolean; autoShift: boolean; camDistance: number; camHeight: number; fov: number; sensitivity: number;
   timeOfDay: number; timeSpeed: number; weather: "clear" | "overcast" | "rain" | "dust"; autoWeather: boolean;
+  graphicsPreset: GraphicsPreset; resolutionScale: number; adaptiveResolution: boolean; showPerfOverlay: boolean;
 }
 export interface SaveData {
   v: 1; credits: number; ownedParts: string[]; ownedVehicles: string[]; active: string;
@@ -14,6 +16,7 @@ export interface SaveData {
 export const DEFAULT_SETTINGS: Settings = {
   damage: false, autoShift: true, camDistance: 1, camHeight: 1, fov: 60, sensitivity: 1,
   timeOfDay: 16, timeSpeed: 1, weather: "clear", autoWeather: true,
+  graphicsPreset: "high", resolutionScale: 1, adaptiveResolution: true, showPerfOverlay: false,
 };
 export function newSave(): SaveData {
   return { v: 1, credits: 60000, ownedParts: [], ownedVehicles: ["ridgeback"], active: "ridgeback", current: {}, builds: [], settings: { ...DEFAULT_SETTINGS }, discovered: [] };

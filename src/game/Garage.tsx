@@ -23,6 +23,7 @@ import {
 } from "./store";
 import { InspectCanvas, type InspectView } from "./InspectCanvas";
 import { TuningPanel } from "./TuningPanel";
+import { PRESET_ORDER, QUALITY_PRESETS, detectGraphicsPreset } from "./quality";
 
 type Tab = "parts" | "tuning" | "vehicles" | "builds" | "settings";
 
@@ -655,6 +656,71 @@ export function Garage({ onClose, sim, onEvent }: { onClose: () => void; sim: Ve
                   <label className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
                     <input type="checkbox" checked={game.settings.autoWeather} onChange={(e) => updateSettings({ autoWeather: e.target.checked })} />
                     Dynamic weather changes
+                  </label>
+                </section>
+
+                <section className="space-y-2.5 rounded-sm border border-border bg-card/60 p-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold uppercase tracking-wider text-primary">Graphics &amp; Performance</h3>
+                    <button
+                      className="hud-chip py-0.5 text-[0.65rem]"
+                      onClick={() => {
+                        const detected = detectGraphicsPreset();
+                        updateSettings({ graphicsPreset: detected, resolutionScale: 1, adaptiveResolution: true });
+                        onEvent(`Auto-detected graphics: ${QUALITY_PRESETS[detected].label}`);
+                      }}
+                    >
+                      AUTO-DETECT
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {PRESET_ORDER.map((p) => (
+                      <button
+                        key={p}
+                        className="hud-chip py-1"
+                        data-on={game.settings.graphicsPreset === p}
+                        onClick={() => updateSettings({ graphicsPreset: p })}
+                      >
+                        {QUALITY_PRESETS[p].label.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 hud-value text-[0.65rem] text-muted-foreground">
+                    <span>Shadows: {QUALITY_PRESETS[game.settings.graphicsPreset].shadows ? `${QUALITY_PRESETS[game.settings.graphicsPreset].shadowMapSize}px` : "Off"}</span>
+                    <span>View dist: {QUALITY_PRESETS[game.settings.graphicsPreset].viewDistance}m</span>
+                    <span>Vegetation: {QUALITY_PRESETS[game.settings.graphicsPreset].vegetationCount}</span>
+                    <span>Particles: {QUALITY_PRESETS[game.settings.graphicsPreset].particleCount}</span>
+                  </div>
+                  <div>
+                    <div className="flex justify-between">
+                      <span className="hud-label">Resolution scale</span>
+                      <span className="hud-value text-xs">{Math.round(game.settings.resolutionScale * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.5}
+                      max={1.5}
+                      step={0.05}
+                      value={game.settings.resolutionScale}
+                      onChange={(e) => updateSettings({ resolutionScale: Number(e.target.value) })}
+                      className="mt-1 h-1.5 w-full accent-primary"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={game.settings.adaptiveResolution}
+                      onChange={(e) => updateSettings({ adaptiveResolution: e.target.checked })}
+                    />
+                    Adaptive resolution (auto-scale on slow frames)
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={game.settings.showPerfOverlay}
+                      onChange={(e) => updateSettings({ showPerfOverlay: e.target.checked })}
+                    />
+                    Show performance overlay (P)
                   </label>
                 </section>
 

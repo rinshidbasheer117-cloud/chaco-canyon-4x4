@@ -116,7 +116,7 @@ export function Hud({ tele: t, cam, actions, world }: { tele: Telemetry | null; 
       )}
       <div className="pointer-events-none absolute bottom-2 left-2 hidden max-w-sm hud-value text-[0.65rem] leading-4 text-muted-foreground lg:block hud-panel p-2">
         W/S throttle·brake (hold S at stop = reverse) · A/D steer · Space handbrake · Q/E shift (manual)<br />
-        1/2/3 2H·4H·4L · F/L/K lockers · G winch, H reel · B boards · T spare · [ ] air ride · C camera · drag to look · M workshop
+        1/2/3 2H·4H·4L · F/L/K lockers · G winch, H reel · B boards · T spare · [ ] air ride · C camera · P perf · drag to look · M workshop
       </div>
     </>
   );

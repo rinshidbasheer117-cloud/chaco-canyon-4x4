@@ -1,17 +1,36 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { PerformanceMonitor } from "@react-three/drei";
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { canyonTerrain, POIS, SURFACES } from "@/sim/terrain";
+import { POIS, SURFACES } from "@/sim/terrain";
+import { bakedCanyonTerrain } from "@/sim/terrain-grid";
+import { advanceFixedStep, MAX_SUBSTEPS } from "@/sim/stepper";
 import { deriveSpec } from "@/sim/build";
 import { PHYS_DT, VehicleSim, telemetry, type DriveInput, type Telemetry } from "@/sim/vehicle";
-import { World, Atmosphere, type WorldState } from "./World";
+import { World, Atmosphere, TOTAL_TERRAIN_CHUNKS, type WorldState } from "./World";
 import { VehicleModel } from "./VehicleModel";
 import { Hud, TouchControls, type TouchState } from "./Hud";
 import { Garage } from "./Garage";
+import { PerfOverlay, createPerfTracker, recordPerfSample, type PerfTracker } from "./PerfOverlay";
+import { QUALITY_PRESETS, computeTargetDpr } from "./quality";
 import { currentBuild, discover, getGame, useGame, updateSettings } from "./store";
 
 export type CamMode = "chase" | "close" | "cockpit" | "bonnet" | "wheel" | "drone";
 export const CAMS: CamMode[] = ["chase", "close", "cockpit", "bonnet", "wheel", "drone"];
+
+// Pre-allocated scratch math objects so Stepper.useFrame allocates zero objects per frame.
+const _pos = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _fwd = new THREE.Vector3();
+const _flat = new THREE.Vector3();
+const _upAxis = new THREE.Vector3(0, 1, 0);
+const _target = new THREE.Vector3();
+const _local = new THREE.Vector3();
+const _cog = new THREE.Vector3();
+const _eye = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+const _lookAt = new THREE.Vector3();
+const _inp: DriveInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
 
 function useKeys() {
   const keys = useRef(new Set<string>());
@@ -25,15 +44,16 @@ function useKeys() {
 }
 
 /** pooled dust / mud / water particles emitted from wheel contact */
-function Particles({ simRef }: { simRef: React.MutableRefObject<VehicleSim> }) {
-  const N = 700;
-  const st = useMemo(() => ({ p: new Float32Array(N * 3), v: new Float32Array(N * 3), life: new Float32Array(N), c: new Float32Array(N * 3), i: 0 }), []);
+function Particles({ simRef, count }: { simRef: React.MutableRefObject<VehicleSim>; count: number }) {
+  const N = Math.max(64, count);
+  const st = useMemo(() => ({ p: new Float32Array(N * 3), v: new Float32Array(N * 3), life: new Float32Array(N), c: new Float32Array(N * 3), i: 0 }), [N]);
   const pts = useMemo(() => {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(st.p, 3));
     g.setAttribute("color", new THREE.BufferAttribute(st.c, 3));
     return new THREE.Points(g, new THREE.PointsMaterial({ size: 0.5, vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false }));
   }, [st]);
+  useEffect(() => () => { pts.geometry.dispose(); (pts.material as THREE.Material).dispose(); }, [pts]);
   useFrame((_, dtr) => {
     const dt = Math.min(dtr, 0.05);
     const sim = simRef.current;
@@ -70,40 +90,62 @@ function Particles({ simRef }: { simRef: React.MutableRefObject<VehicleSim> }) {
 }
 
 function WinchRope({ simRef }: { simRef: React.MutableRefObject<VehicleSim> }) {
-  const line = useMemo(() => new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: "#e8711c" })), []);
+  const { line, posAttr } = useMemo(() => {
+    const arr = new Float32Array(6);
+    const attr = new THREE.BufferAttribute(arr, 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", attr);
+    const mat = new THREE.LineBasicMaterial({ color: "#e8711c" });
+    return { line: new THREE.Line(geo, mat), posAttr: attr };
+  }, []);
+  useEffect(() => () => { line.geometry.dispose(); (line.material as THREE.Material).dispose(); }, [line]);
   useFrame(() => {
     const w = simRef.current.winch;
     line.visible = !!w;
-    if (w) { line.geometry.setFromPoints([simRef.current.winchPoint(), w.anchor]); }
+    if (w) {
+      const wp = simRef.current.winchPoint();
+      posAttr.setXYZ(0, wp.x, wp.y, wp.z);
+      posAttr.setXYZ(1, w.anchor.x, w.anchor.y, w.anchor.z);
+      posAttr.needsUpdate = true;
+    }
   });
   return <primitive object={line} />;
 }
 
 interface Look { yaw: number; pitch: number; t: number }
 
-function Stepper({ simRef, keys, touch, cam, look, world, onTele, onEvent, paused }: {
+function Stepper({ simRef, keys, touch, cam, look, world, onTele, onEvent, paused, perfRef, dpr }: {
   simRef: React.MutableRefObject<VehicleSim>; keys: React.MutableRefObject<Set<string>>; touch: React.MutableRefObject<TouchState>;
   cam: CamMode; look: React.MutableRefObject<Look>; world: React.MutableRefObject<WorldState>;
   onTele: (t: Telemetry) => void; onEvent: (m: string) => void; paused: boolean;
+  perfRef: React.MutableRefObject<PerfTracker>; dpr: number;
 }) {
   const acc = useRef(0), hudT = useRef(0), poiT = useRef(0);
-  const { camera } = useThree();
+  const { camera, gl } = useThree();
   const camPos = useRef(new THREE.Vector3(0, 6, -12));
   const body = useRef<THREE.Group>(null);
   useFrame((_, delta) => {
     const sim = simRef.current;
     const k = keys.current, tc = touch.current;
     const set = getGame().settings;
-    const inp: DriveInput = {
-      throttle: Math.max(k.has("KeyW") || k.has("ArrowUp") ? 1 : 0, tc.throttle),
-      brake: Math.max(k.has("KeyS") || k.has("ArrowDown") ? 1 : 0, tc.brake),
-      steer: (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0) - (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) + tc.steer,
-      handbrake: k.has("Space") || tc.handbrake,
-    };
+    _inp.throttle = Math.max(k.has("KeyW") || k.has("ArrowUp") ? 1 : 0, tc.throttle);
+    _inp.brake = Math.max(k.has("KeyS") || k.has("ArrowDown") ? 1 : 0, tc.brake);
+    _inp.steer = (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0) - (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) + tc.steer;
+    _inp.handbrake = k.has("Space") || tc.handbrake;
     if (sim.winch) sim.winch.reel = k.has("KeyH") || tc.reel;
+
+    let physicsMs = 0;
+    let substeps = 0;
+    let alpha = acc.current / PHYS_DT;
     if (!paused) {
-      acc.current += Math.min(delta, 0.1);
-      while (acc.current >= PHYS_DT) { sim.step(PHYS_DT, inp); acc.current -= PHYS_DT; }
+      const physStart = performance.now();
+      const res = advanceFixedStep(acc.current, delta, PHYS_DT, MAX_SUBSTEPS, (stepDt) => {
+        sim.step(stepDt, _inp);
+      });
+      physicsMs = performance.now() - physStart;
+      acc.current = res.acc;
+      substeps = res.steps;
+      alpha = res.alpha;
       // world clock: 1 game hour per real minute at speed 1
       const w = world.current;
       w.time = (w.time + (delta / 60) * set.timeSpeed) % 24;
@@ -112,17 +154,18 @@ function Stepper({ simRef, keys, touch, cam, look, world, onTele, onEvent, pause
       sim.env.wetness = w.wetness;
       sim.env.ambient = 14 + 16 * Math.max(0, Math.sin(((w.time - 8) / 24) * Math.PI * 2));
     }
-    const a = acc.current / PHYS_DT;
     while (sim.events.length) onEvent(sim.events.shift()!);
 
     /* CameraController */
-    const pos = new THREE.Vector3().lerpVectors(sim.prevPos, sim.pos, a);
-    const q = new THREE.Quaternion().slerpQuaternions(sim.prevQ, sim.q, a);
+    _pos.lerpVectors(sim.prevPos, sim.pos, alpha);
+    _q.slerpQuaternions(sim.prevQ, sim.q, alpha);
     const L = look.current;
     L.t += delta;
     if (L.t > 2.5) { L.yaw *= Math.exp(-3 * delta); L.pitch *= Math.exp(-3 * delta); }
-    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
-    const flat = new THREE.Vector3(fwd.x, 0, fwd.z).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), L.yaw);
+    _fwd.set(0, 0, 1).applyQuaternion(_q);
+    _flat.set(_fwd.x, 0, _fwd.z);
+    if (_flat.lengthSq() > 1e-6) _flat.normalize(); else _flat.set(0, 0, 1);
+    _flat.applyAxisAngle(_upAxis, L.yaw);
     const s = sim.spec;
     const persp = camera as THREE.PerspectiveCamera;
     if (persp.fov !== set.fov) { persp.fov = set.fov; persp.updateProjectionMatrix(); }
@@ -130,23 +173,25 @@ function Stepper({ simRef, keys, touch, cam, look, world, onTele, onEvent, pause
     if (cam === "chase" || cam === "close" || cam === "drone") {
       const dist = (cam === "chase" ? 7 + s.def.body.length : cam === "close" ? 3.5 + s.def.body.length * 0.6 : 18) * set.camDistance;
       const h = (cam === "chase" ? 2.8 : cam === "close" ? 1.6 : 16) * set.camHeight + L.pitch * 6;
-      const target = pos.clone().addScaledVector(flat, -dist).add(new THREE.Vector3(0, h, 0));
-      const gh = canyonTerrain.height(target.x, target.z) + 0.8;
-      if (target.y < gh) target.y = gh;
-      camPos.current.lerp(target, 1 - Math.exp(-(cam === "drone" ? 2.5 : 7) * delta));
+      _target.copy(_pos).addScaledVector(_flat, -dist);
+      _target.y += h;
+      const gh = bakedCanyonTerrain.height(_target.x, _target.z) + 0.8;
+      if (_target.y < gh) _target.y = gh;
+      camPos.current.lerp(_target, 1 - Math.exp(-(cam === "drone" ? 2.5 : 7) * delta));
       camera.position.copy(camPos.current);
-      camera.lookAt(pos.x, pos.y + 0.8, pos.z);
+      camera.lookAt(_pos.x, _pos.y + 0.8, _pos.z);
     } else {
-      const local = cam === "cockpit" ? new THREE.Vector3(s.track * 0.2, s.def.body.height * 0.72 + 0.1, 0.1)
-        : cam === "bonnet" ? new THREE.Vector3(0, s.def.body.height * 0.55 + 0.2, s.def.wheelbase / 2 + 0.2)
-        : new THREE.Vector3(s.track / 2 + 0.35, -s.restLength * 0.5, s.def.wheelbase / 2 - 0.9);
-      local.sub(new THREE.Vector3(...s.cog)).add(new THREE.Vector3(0, s.cog[1] * 0, 0));
-      const eye = local.applyQuaternion(q).add(pos);
-      camera.position.copy(eye);
-      const dir = fwd.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), L.yaw);
-      dir.y += L.pitch;
-      camera.lookAt(eye.clone().add(dir));
-      if (cam !== "wheel") camera.up.set(0, 1, 0).applyQuaternion(q);
+      if (cam === "cockpit") _local.set(s.track * 0.2, s.def.body.height * 0.72 + 0.1, 0.1);
+      else if (cam === "bonnet") _local.set(0, s.def.body.height * 0.55 + 0.2, s.def.wheelbase / 2 + 0.2);
+      else _local.set(s.track / 2 + 0.35, -s.restLength * 0.5, s.def.wheelbase / 2 - 0.9);
+      _cog.set(s.cog[0], s.cog[1], s.cog[2]);
+      _eye.copy(_local).sub(_cog).applyQuaternion(_q).add(_pos);
+      camera.position.copy(_eye);
+      _dir.copy(_fwd).applyAxisAngle(_upAxis, L.yaw);
+      _dir.y += L.pitch;
+      _lookAt.copy(_eye).add(_dir);
+      camera.lookAt(_lookAt);
+      if (cam !== "wheel") camera.up.set(0, 1, 0).applyQuaternion(_q);
     }
 
     hudT.current += delta;
@@ -156,12 +201,25 @@ function Stepper({ simRef, keys, touch, cam, look, world, onTele, onEvent, pause
       poiT.current = 0;
       for (const p of POIS) if (Math.hypot(p.x - sim.pos.x, p.z - sim.pos.z) < 18 && discover(p.id, p.reward)) onEvent(`Discovered ${p.name}! +${p.reward.toLocaleString()} cr`);
     }
-    if (body.current) { body.current.position.copy(pos); body.current.quaternion.copy(q); }
+    if (body.current) { body.current.position.copy(_pos); body.current.quaternion.copy(_q); }
+
+    recordPerfSample(
+      perfRef.current,
+      performance.now(),
+      physicsMs,
+      substeps,
+      gl.info.render.calls,
+      gl.info.render.triangles,
+      gl.info.memory.geometries,
+      gl.info.memory.textures,
+      set.graphicsPreset,
+      dpr,
+      bakedCanyonTerrain.tileCount(),
+    );
   });
   return <BodyHolder ref={body} simRef={simRef} world={world} />;
 }
 
-import { forwardRef } from "react";
 const BodyHolder = forwardRef<THREE.Group, { simRef: React.MutableRefObject<VehicleSim>; world: React.MutableRefObject<WorldState> }>(function BodyHolder({ simRef, world }, ref) {
   const sim = simRef.current;
   const [lights, setLights] = useState(false);
@@ -172,7 +230,7 @@ const BodyHolder = forwardRef<THREE.Group, { simRef: React.MutableRefObject<Vehi
   });
   return (
     <group ref={ref}>
-      <VehicleModel key={JSON.stringify(sim.spec.build)} spec={sim.spec} wheels={() => simRef.current.wheels} heightOffset={() => simRef.current.heightOffset} mud={() => simRef.current.mud} lightsOn={lights} />
+      <VehicleModel key={sim.spec.def.id} spec={sim.spec} wheels={() => simRef.current.wheels} heightOffset={() => simRef.current.heightOffset} mud={() => simRef.current.mud} lightsOn={lights} />
     </group>
   );
 });
@@ -181,8 +239,22 @@ export default function Game() {
   const game = useGame();
   const build = currentBuild(game);
   const spec = useMemo(() => deriveSpec(build), [build]);
+  const quality = QUALITY_PRESETS[game.settings.graphicsPreset];
+  const [adaptiveFactor, setAdaptiveFactor] = useState(1);
+  useEffect(() => {
+    if (!game.settings.adaptiveResolution) setAdaptiveFactor(1);
+  }, [game.settings.adaptiveResolution, game.settings.graphicsPreset]);
+  const targetDpr = computeTargetDpr(
+    game.settings.graphicsPreset,
+    game.settings.resolutionScale,
+    game.settings.adaptiveResolution ? adaptiveFactor : 1,
+  );
+
+  const perfRef = useRef<PerfTracker>(null as unknown as PerfTracker);
+  if (!perfRef.current) perfRef.current = createPerfTracker(game.settings.graphicsPreset, targetDpr);
+
   const simRef = useRef<VehicleSim>(null as unknown as VehicleSim);
-  if (!simRef.current) { simRef.current = new VehicleSim(spec, canyonTerrain); simRef.current.reset(0, 8, 0); }
+  if (!simRef.current) { simRef.current = new VehicleSim(spec, bakedCanyonTerrain); simRef.current.reset(0, 8, 0); }
   const lastSpecRef = useRef(spec);
   useEffect(() => {
     if (lastSpecRef.current !== spec) {
@@ -214,12 +286,18 @@ export default function Game() {
   const [garage, setGarage] = useState(false);
   const [toasts, setToasts] = useState<{ id: number; msg: string }[]>([]);
   const [ready, setReady] = useState(false);
+  const [terrainProgress, setTerrainProgress] = useState({ ready: 0, total: TOTAL_TERRAIN_CHUNKS });
+  const onTerrainProgress = useCallback((r: number, total: number) => {
+    perfRef.current.metrics.terrainChunksReady = r;
+    perfRef.current.metrics.terrainChunksTotal = total;
+    setTerrainProgress((prev) => (prev.ready === r && prev.total === total ? prev : { ready: r, total }));
+  }, []);
   const look = useRef<Look>({ yaw: 0, pitch: 0, t: 99 });
   const onEvent = (msg: string) => {
     const id = Math.random();
     setToasts((t) => [...t.slice(-3), { id, msg }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3500);
-  };
+  }, []);
 
   const actions = useMemo(() => ({
     cam: () => setCam((c) => CAMS[(CAMS.indexOf(c) + 1) % CAMS.length] ?? "chase"),
@@ -241,6 +319,7 @@ export default function Game() {
         KeyC: actions.cam, Digit1: () => actions.range("2H"), Digit2: () => actions.range("4H"), Digit3: () => actions.range("4L"),
         KeyF: () => actions.lock("front"), KeyL: () => actions.lock("rear"), KeyK: () => actions.lock("center"),
         KeyR: actions.reset, KeyG: actions.winch, KeyB: actions.boards, KeyT: actions.spare, KeyM: actions.garage,
+        KeyP: () => updateSettings({ showPerfOverlay: !getGame().settings.showPerfOverlay }),
         KeyE: () => s.shift(1), KeyQ: () => s.shift(-1), BracketRight: () => s.adjustRide(0.01), BracketLeft: () => s.adjustRide(-0.01),
       };
       map[e.code]?.();
@@ -251,8 +330,9 @@ export default function Game() {
 
   // look-around: drag on the canvas
   const drag = useRef<{ x: number; y: number } | null>(null);
+  const sceneReady = ready && terrainProgress.ready >= Math.min(4, terrainProgress.total);
   return (
-    <div className="relative h-[100dvh] w-screen select-none overflow-hidden bg-background" data-scene-ready={ready ? "true" : undefined}>
+    <div className="relative h-[100dvh] w-screen select-none overflow-hidden bg-background" data-scene-ready={sceneReady ? "true" : undefined}>
       <div className="absolute inset-0"
         onPointerDown={(e) => { drag.current = { x: e.clientX, y: e.clientY }; }}
         onPointerMove={(e) => {
@@ -262,17 +342,37 @@ export default function Game() {
           look.current.t = 0; drag.current = { x: e.clientX, y: e.clientY };
         }}
         onPointerUp={() => (drag.current = null)} onPointerLeave={() => (drag.current = null)}>
-        <Canvas shadows dpr={[1, 1.5]} camera={{ fov: 60, near: 0.1, far: 4000, position: [0, 6, -12] }} onCreated={() => setReady(true)}>
+        <Canvas
+          frameloop={garage ? "never" : "always"}
+          shadows={quality.shadows}
+          dpr={targetDpr}
+          camera={{ fov: 60, near: 0.1, far: 4000, position: [0, 6, -12] }}
+          onCreated={() => setReady(true)}
+        >
+          <PerformanceMonitor
+            onIncline={() => {
+              if (getGame().settings.adaptiveResolution) setAdaptiveFactor((f) => Math.min(1, Math.round((f + 0.1) * 100) / 100));
+            }}
+            onDecline={() => {
+              if (getGame().settings.adaptiveResolution) setAdaptiveFactor((f) => Math.max(0.7, Math.round((f - 0.1) * 100) / 100));
+            }}
+          />
           <color attach="background" args={["#d9b48f"]} />
           <fog attach="fog" args={["#d9b48f", 60, 650]} />
-          <Atmosphere world={world} target={() => simRef.current.pos} />
-          <World discovered={game.discovered} />
-          <Stepper simRef={simRef} keys={keys} touch={touch} cam={cam} look={look} world={world} onTele={setTele} onEvent={onEvent} paused={garage} />
-          <Particles simRef={simRef} />
+          <Atmosphere world={world} target={() => simRef.current.pos} quality={quality} />
+          <World discovered={game.discovered} quality={quality} onTerrainProgress={onTerrainProgress} />
+          <Stepper simRef={simRef} keys={keys} touch={touch} cam={cam} look={look} world={world} onTele={setTele} onEvent={onEvent} paused={garage} perfRef={perfRef} dpr={targetDpr} />
+          <Particles simRef={simRef} count={quality.particleCount} />
           <WinchRope simRef={simRef} />
         </Canvas>
       </div>
       <Hud tele={tele} cam={cam} actions={actions} world={world} />
+      <PerfOverlay trackerRef={perfRef} visible={game.settings.showPerfOverlay} onClose={() => updateSettings({ showPerfOverlay: false })} />
+      {terrainProgress.ready < terrainProgress.total && (
+        <div className="hud-panel pointer-events-none absolute left-1/2 top-14 -translate-x-1/2 px-3 py-1 hud-value text-xs text-muted-foreground">
+          Loading canyon terrain… {Math.round((terrainProgress.ready / Math.max(1, terrainProgress.total)) * 100)}%
+        </div>
+      )}
       <TouchControls touch={touch} actions={actions} />
       <div className="pointer-events-none absolute left-1/2 top-16 flex -translate-x-1/2 flex-col items-center gap-2">
         {toasts.map((t) => <div key={t.id} className="hud-panel px-4 py-2 hud-value text-sm text-foreground">{t.msg}</div>)}
