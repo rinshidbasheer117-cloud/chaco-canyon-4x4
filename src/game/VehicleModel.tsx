@@ -133,7 +133,8 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
     ws.forEach((w, i) => {
       const g = wheelRefs.current[i], sp = spinRefs.current[i];
       if (!g || !sp) return;
-      const m = spec.mounts[i]!;
+      const m = spec.mounts[i];
+      if (!m) return;
       const yC = -(spec.restLength + ho - w.compression);
       g.position.set(m[0] + spec.cog[0], yC, m[2] + spec.cog[2]);
       g.rotation.y = i < 2 ? w.steer : 0;
@@ -479,7 +480,7 @@ export function VehicleModel({ spec, wheels, heightOffset, mud, hoodOpen, highli
               )}
             </group>
             {has("flares") && (
-              <mesh position={[(left ? 1 : -1) * (W / 2 + 0.03), bot + 0.1, mount[2] + spec.cog[2]} material={mat("#111", "flares")} {...sel("flares")}>
+              <mesh position={[(left ? 1 : -1) * (W / 2 + 0.03), bot + 0.1, mount[2] + spec.cog[2]]} material={mat("#111", "flares")} {...sel("flares")}>
                 <boxGeometry args={[0.1, 0.08, r * 2.1]} />
               </mesh>
             )}

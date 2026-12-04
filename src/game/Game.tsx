@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { POIS, SURFACES } from "@/sim/terrain";
 import { bakedCanyonTerrain } from "@/sim/terrain-grid";
 import { advanceFixedStep, MAX_SUBSTEPS } from "@/sim/stepper";
-import { deriveSpec } from "@/sim/build";
+import { deriveSpec, type VehicleSpec } from "@/sim/build";
 import { PHYS_DT, VehicleSim, telemetry, type DriveInput, type Telemetry } from "@/sim/vehicle";
 import { World, Atmosphere, TOTAL_TERRAIN_CHUNKS, type WorldState } from "./World";
 import { VehicleModel } from "./VehicleModel";
@@ -77,7 +77,7 @@ function Particles({ simRef, count }: { simRef: React.MutableRefObject<VehicleSi
       const lf = st.life[k] ?? 0;
       if (lf <= 0) { st.p[k * 3 + 1] = -9999; continue; }
       st.life[k] = lf - dt;
-      const heavy = st.life[k]! < 1 ? 9.8 : 0.6;
+      const heavy = (st.life[k] ?? 0) < 1 ? 9.8 : 0.6;
       st.v[k * 3 + 1] = (st.v[k * 3 + 1] ?? 0) - heavy * dt;
       for (let a = 0; a < 3; a++) st.p[k * 3 + a] = (st.p[k * 3 + a] ?? 0) + (st.v[k * 3 + a] ?? 0) * dt;
     }
@@ -98,23 +98,26 @@ function WinchRope({ simRef }: { simRef: React.MutableRefObject<VehicleSim> }) {
     const mat = new THREE.LineBasicMaterial({ color: "#e8711c" });
     return { line: new THREE.Line(geo, mat), posAttr: attr };
   }, []);
+  const winchPoint = useMemo(() => new THREE.Vector3(), []);
   useEffect(() => () => { line.geometry.dispose(); (line.material as THREE.Material).dispose(); }, [line]);
   useFrame(() => {
     const w = simRef.current.winch;
     line.visible = !!w;
     if (w) {
-      const wp = simRef.current.winchPoint();
+      const sim = simRef.current;
+      const wp = winchPoint.set(0, sim.spec.anchors.front[1] - sim.spec.cog[1], sim.spec.anchors.front[2] - sim.spec.cog[2] + 0.1).applyQuaternion(sim.q).add(sim.pos);
       posAttr.setXYZ(0, wp.x, wp.y, wp.z);
       posAttr.setXYZ(1, w.anchor.x, w.anchor.y, w.anchor.z);
       posAttr.needsUpdate = true;
     }
   });
-  return <primitive object={line} />;
+  return <primitive object={line} frustumCulled={false} />;
 }
 
 interface Look { yaw: number; pitch: number; t: number }
 
-function Stepper({ simRef, keys, touch, cam, look, world, onTele, onEvent, paused, perfRef, dpr }: {
+function Stepper({ simRef, spec, keys, touch, cam, look, world, onTele, onEvent, paused, perfRef, dpr }: {
+  spec: VehicleSpec;
   simRef: React.MutableRefObject<VehicleSim>; keys: React.MutableRefObject<Set<string>>; touch: React.MutableRefObject<TouchState>;
   cam: CamMode; look: React.MutableRefObject<Look>; world: React.MutableRefObject<WorldState>;
   onTele: (t: Telemetry) => void; onEvent: (m: string) => void; paused: boolean;
@@ -124,6 +127,8 @@ function Stepper({ simRef, keys, touch, cam, look, world, onTele, onEvent, pause
   const { camera, gl } = useThree();
   const camPos = useRef(new THREE.Vector3(0, 6, -12));
   const body = useRef<THREE.Group>(null);
+  const stepResult = useRef({ acc: 0, steps: 0, alpha: 0, dropped: 0 });
+  const stepPhysics = useCallback((dt: number) => simRef.current.step(dt, _inp), [simRef]);
   useFrame((_, delta) => {
     const sim = simRef.current;
     const k = keys.current, tc = touch.current;
@@ -139,9 +144,7 @@ function Stepper({ simRef, keys, touch, cam, look, world, onTele, onEvent, pause
     let alpha = acc.current / PHYS_DT;
     if (!paused) {
       const physStart = performance.now();
-      const res = advanceFixedStep(acc.current, delta, PHYS_DT, MAX_SUBSTEPS, (stepDt) => {
-        sim.step(stepDt, _inp);
-      });
+      const res = advanceFixedStep(acc.current, delta, PHYS_DT, MAX_SUBSTEPS, stepPhysics, stepResult.current);
       physicsMs = performance.now() - physStart;
       acc.current = res.acc;
       substeps = res.steps;
@@ -154,7 +157,10 @@ function Stepper({ simRef, keys, touch, cam, look, world, onTele, onEvent, pause
       sim.env.wetness = w.wetness;
       sim.env.ambient = 14 + 16 * Math.max(0, Math.sin(((w.time - 8) / 24) * Math.PI * 2));
     }
-    while (sim.events.length) onEvent(sim.events.shift()!);
+    while (sim.events.length) {
+      const event = sim.events.shift();
+      if (event) onEvent(event);
+    }
 
     /* CameraController */
     _pos.lerpVectors(sim.prevPos, sim.pos, alpha);
@@ -217,11 +223,10 @@ function Stepper({ simRef, keys, touch, cam, look, world, onTele, onEvent, pause
       bakedCanyonTerrain.tileCount(),
     );
   });
-  return <BodyHolder ref={body} simRef={simRef} world={world} />;
+  return <BodyHolder ref={body} spec={spec} simRef={simRef} world={world} />;
 }
 
-const BodyHolder = forwardRef<THREE.Group, { simRef: React.MutableRefObject<VehicleSim>; world: React.MutableRefObject<WorldState> }>(function BodyHolder({ simRef, world }, ref) {
-  const sim = simRef.current;
+const BodyHolder = forwardRef<THREE.Group, { spec: VehicleSpec; simRef: React.MutableRefObject<VehicleSim>; world: React.MutableRefObject<WorldState> }>(function BodyHolder({ spec, simRef, world }, ref) {
   const [lights, setLights] = useState(false);
   useFrame(() => {
     const t = world.current.time;
@@ -230,7 +235,7 @@ const BodyHolder = forwardRef<THREE.Group, { simRef: React.MutableRefObject<Vehi
   });
   return (
     <group ref={ref}>
-      <VehicleModel key={sim.spec.def.id} spec={sim.spec} wheels={() => simRef.current.wheels} heightOffset={() => simRef.current.heightOffset} mud={() => simRef.current.mud} lightsOn={lights} />
+      <VehicleModel key={spec.def.id} spec={spec} wheels={() => simRef.current.wheels} heightOffset={() => simRef.current.heightOffset} mud={() => simRef.current.mud} lightsOn={lights} />
     </group>
   );
 });
@@ -293,7 +298,7 @@ export default function Game() {
     setTerrainProgress((prev) => (prev.ready === r && prev.total === total ? prev : { ready: r, total }));
   }, []);
   const look = useRef<Look>({ yaw: 0, pitch: 0, t: 99 });
-  const onEvent = (msg: string) => {
+  const onEvent = useCallback((msg: string) => {
     const id = Math.random();
     setToasts((t) => [...t.slice(-3), { id, msg }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3500);
@@ -344,7 +349,7 @@ export default function Game() {
         onPointerUp={() => (drag.current = null)} onPointerLeave={() => (drag.current = null)}>
         <Canvas
           frameloop={garage ? "never" : "always"}
-          shadows={quality.shadows}
+          shadows={quality.shadows ? THREE.PCFShadowMap : false}
           dpr={targetDpr}
           camera={{ fov: 60, near: 0.1, far: 4000, position: [0, 6, -12] }}
           onCreated={() => setReady(true)}
@@ -358,10 +363,10 @@ export default function Game() {
             }}
           />
           <color attach="background" args={["#d9b48f"]} />
-          <fog attach="fog" args={["#d9b48f", 60, 650]} />
+          <fog attach="fog" args={["#d9b48f", 60, quality.viewDistance]} />
           <Atmosphere world={world} target={() => simRef.current.pos} quality={quality} />
           <World discovered={game.discovered} quality={quality} onTerrainProgress={onTerrainProgress} />
-          <Stepper simRef={simRef} keys={keys} touch={touch} cam={cam} look={look} world={world} onTele={setTele} onEvent={onEvent} paused={garage} perfRef={perfRef} dpr={targetDpr} />
+          <Stepper simRef={simRef} spec={spec} keys={keys} touch={touch} cam={cam} look={look} world={world} onTele={setTele} onEvent={onEvent} paused={garage} perfRef={perfRef} dpr={targetDpr} />
           <Particles simRef={simRef} count={quality.particleCount} />
           <WinchRope simRef={simRef} />
         </Canvas>

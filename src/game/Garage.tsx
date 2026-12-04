@@ -24,6 +24,7 @@ import {
 import { InspectCanvas, type InspectView } from "./InspectCanvas";
 import { TuningPanel } from "./TuningPanel";
 import { PRESET_ORDER, QUALITY_PRESETS, detectGraphicsPreset } from "./quality";
+import { Button } from "@/components/ui/button";
 
 type Tab = "parts" | "tuning" | "vehicles" | "builds" | "settings";
 
@@ -319,7 +320,7 @@ export function Garage({ onClose, sim, onEvent }: { onClose: () => void; sim: Ve
               <div className="space-y-3">
                 <div className="flex flex-wrap gap-1">
                   {CATEGORIES.map((c) => (
-                    <button
+                    <Button variant="outline" size="sm"
                       key={c.id}
                       className="hud-chip"
                       data-on={catId === c.id}
@@ -671,18 +672,18 @@ export function Garage({ onClose, sim, onEvent }: { onClose: () => void; sim: Ve
                       }}
                     >
                       AUTO-DETECT
-                    </button>
+                    </Button>
                   </div>
                   <div className="grid grid-cols-4 gap-1">
                     {PRESET_ORDER.map((p) => (
-                      <button
+                      <Button variant="outline" size="sm"
                         key={p}
                         className="hud-chip py-1"
                         data-on={game.settings.graphicsPreset === p}
                         onClick={() => updateSettings({ graphicsPreset: p })}
                       >
                         {QUALITY_PRESETS[p].label.toUpperCase()}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                   <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 hud-value text-[0.65rem] text-muted-foreground">

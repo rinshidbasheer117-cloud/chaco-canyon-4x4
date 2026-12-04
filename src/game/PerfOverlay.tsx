@@ -2,6 +2,8 @@
 // Updates its UI at 4 Hz so displaying metrics never triggers per-frame React re-renders.
 import { useEffect, useState } from "react";
 import type { GraphicsPreset } from "@/sim/save";
+import { Button } from "@/components/ui/button";
+import { X } from "lucide-react";
 
 export interface PerfMetrics {
   fps: number;
@@ -73,7 +75,7 @@ export function recordPerfSample(
   dpr: number,
   bakedTiles: number,
 ) {
-  if (tracker.lastFrameTs > 0) {
+  if (!document.hidden && tracker.lastFrameTs > 0) {
     const dtMs = nowMs - tracker.lastFrameTs;
     if (dtMs > 0 && dtMs < 1000) {
       tracker.frameTimes[tracker.idx] = dtMs;
@@ -146,12 +148,10 @@ export function PerfOverlay({
   if (!visible) return null;
 
   return (
-    <div className="hud-panel pointer-events-auto absolute left-2 top-16 z-20 w-60 p-2.5 hud-value text-[0.68rem] leading-4 text-foreground">
+    <div className="hud-panel pointer-events-auto absolute left-2 top-16 z-20 w-60 p-2.5 hud-value text-[0.68rem] leading-4 text-foreground max-sm:top-auto max-sm:bottom-2">
       <div className="mb-1 flex items-center justify-between border-b border-border pb-1">
         <span className="hud-label text-primary">PERF MONITOR (P)</span>
-        <button className="hud-label hover:text-foreground" onClick={onClose}>
-          ×
-        </button>
+        <Button variant="ghost" size="icon" className="h-5 w-5" aria-label="Close performance monitor" title="Close performance monitor" onClick={onClose}><X /></Button>
       </div>
       <div className="grid grid-cols-2 gap-x-2 gap-y-0.5">
         <span className="text-muted-foreground">FPS</span>

@@ -1,17 +1,6 @@
-// Shared lazy-baked height & surface tile grid wrapping analytic canyonTerrain.
-// Guarantees <= 1 cm height tolerance and identical SurfaceId while avoiding repeated FBM noise.
-import { BOULDERS, canyonTerrain, terrainBaseHeight, type Boulder, type SurfaceId, type Terrain } from "./terrain";
-
-const SURF_LIST: readonly SurfaceId[] = ["asphalt", "dirt", "gravel", "sand", "mud", "rock", "snow"];
-const SURF_IDX: Record<SurfaceId, number> = {
-  asphalt: 0,
-  dirt: 1,
-  gravel: 2,
-  sand: 3,
-  mud: 4,
-  rock: 5,
-  snow: 6,
-};
+// Lazy-baked height tiles. Surface classification remains analytic: interpolating
+// categorical terrain can miss narrow boundaries and alter wheel friction.
+import { BOULDERS, canyonTerrain, terrainBaseHeight, type Boulder, type Terrain } from "./terrain";
 
 const STEP = 0.5;
 const INV_STEP = 1 / STEP;
@@ -74,8 +63,7 @@ interface BakedTile {
   x0: number;
   z0: number;
   h: Float32Array;
-  s: Uint8Array;
-  /** bit 0: exact baseHeight fallback; bit 1: exact surface fallback */
+  /** bit 0: exact baseHeight fallback */
   flags: Uint8Array;
   hasBoulders: boolean;
 }
@@ -101,7 +89,6 @@ export function createBakedTerrain(): BakedTerrain {
     const x0 = tx * TILE_SIZE;
     const z0 = tz * TILE_SIZE;
     const h = new Float32Array(SAMPLES * SAMPLES);
-    const s = new Uint8Array(SAMPLES * SAMPLES);
     const flags = new Uint8Array(CELLS * CELLS);
 
     for (let j = 0; j < SAMPLES; j++) {
@@ -110,7 +97,6 @@ export function createBakedTerrain(): BakedTerrain {
         const x = x0 + i * STEP;
         const idx = j * SAMPLES + i;
         h[idx] = terrainBaseHeight(x, z);
-        s[idx] = SURF_IDX[canyonTerrain.surface(x, z)];
       }
     }
 
@@ -123,23 +109,10 @@ export function createBakedTerrain(): BakedTerrain {
         const h10 = h[i00 + 1] ?? 0;
         const h01 = h[i00 + SAMPLES] ?? 0;
         const h11 = h[i00 + SAMPLES + 1] ?? 0;
-        const s0 = s[i00] ?? 0;
         let f = 0;
-
-        if (s[i00 + 1] !== s0 || s[i00 + SAMPLES] !== s0 || s[i00 + SAMPLES + 1] !== s0) {
-          f |= 2;
-        }
 
         const xc = x0 + i * STEP;
         const xm = xc + 0.25;
-        // Check curved pad borders (r ≈ 22, r ≈ 95) so circular surface arcs never miss a cell
-        if ((f & 2) === 0) {
-          const r = Math.hypot(xm, zm);
-          if (Math.abs(r - 22) < 1.0 || Math.abs(r - 95) < 1.0 || SURF_IDX[canyonTerrain.surface(xm, zm)] !== s0) {
-            f |= 2;
-          }
-        }
-
         const span = Math.max(h00, h10, h01, h11) - Math.min(h00, h10, h01, h11);
         const twist = Math.abs(h00 + h11 - h10 - h01);
         if (span > 0.06 || twist > 0.003) {
@@ -158,7 +131,6 @@ export function createBakedTerrain(): BakedTerrain {
       x0,
       z0,
       h,
-      s,
       flags,
       hasBoulders: tileHasBoulders(x0, z0),
     };
@@ -199,7 +171,10 @@ export function createBakedTerrain(): BakedTerrain {
 
   return {
     baseHeight(x, z) {
-      return sampleBase(getTile(x, z), x, z);
+      // Isolated render vertices must not bake a dense physics tile each:
+      // reuse warm tiles, otherwise evaluate the exact terrain once.
+      const tile = tiles.get(tileKey(Math.floor(x / TILE_SIZE), Math.floor(z / TILE_SIZE)));
+      return tile ? sampleBase(tile, x, z) : terrainBaseHeight(x, z);
     },
     height(x, z) {
       const tile = getTile(x, z);
@@ -209,26 +184,7 @@ export function createBakedTerrain(): BakedTerrain {
       return bh > gh ? bh : gh;
     },
     surface(x, z) {
-      const tile = getTile(x, z);
-      if (tile.hasBoulders) {
-        const bh = boulderHeightFast(x, z);
-        if (bh > -1e9) {
-          const gh = sampleBase(tile, x, z);
-          if (Math.abs(bh - gh) < 0.02) {
-            if (bh > terrainBaseHeight(x, z)) return "rock";
-          } else if (bh > gh) {
-            return "rock";
-          }
-        }
-      }
-      const fx = (x - tile.x0) * INV_STEP;
-      const fz = (z - tile.z0) * INV_STEP;
-      const i = fx < 0 ? 0 : fx >= CELLS ? CELLS - 1 : fx | 0;
-      const j = fz < 0 ? 0 : fz >= CELLS ? CELLS - 1 : fz | 0;
-      if (((tile.flags[j * CELLS + i] ?? 0) & 2) !== 0) {
-        return canyonTerrain.surface(x, z);
-      }
-      return SURF_LIST[tile.s[j * SAMPLES + i] ?? 0] ?? "dirt";
+      return canyonTerrain.surface(x, z);
     },
     water(x, z) {
       return canyonTerrain.water ? canyonTerrain.water(x, z) : -Infinity;

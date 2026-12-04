@@ -37,7 +37,8 @@ function chunkGeo(cx: number, cz: number, seg: number) {
   const g = new THREE.PlaneGeometry(CHUNK, CHUNK, seg, seg);
   g.rotateX(-Math.PI / 2);
   g.translate(cx, 0, cz);
-  const p = g.attributes["position"]!;
+  const p = g.attributes["position"];
+  if (!p) return g;
   const col = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i);
@@ -49,11 +50,13 @@ function chunkGeo(cx: number, cz: number, seg: number) {
   }
   g.setAttribute("color", new THREE.BufferAttribute(col, 3));
   g.computeVertexNormals();
+  g.translate(-cx, 0, -cz);
   return g;
 }
 
 function buildChunkLod(cx: number, cz: number, segHigh: number, segLow: number, lodDist: number, mat: THREE.MeshStandardMaterial) {
   const lod = new THREE.LOD();
+  lod.position.set(cx, 0, cz);
   const mHigh = new THREE.Mesh(chunkGeo(cx, cz, segHigh), mat);
   mHigh.receiveShadow = true;
   lod.addLevel(mHigh, 0);
@@ -127,7 +130,8 @@ function Terrain({
 function Boulders() {
   const mesh = useMemo(() => {
     const g = new THREE.IcosahedronGeometry(1, 2);
-    const p = g.attributes["position"]!;
+    const p = g.attributes["position"];
+    if (!p) throw new Error("Boulder geometry has no positions");
     for (let i = 0; i < p.count; i++) {
       const v = new THREE.Vector3().fromBufferAttribute(p, i);
       v.multiplyScalar(0.92 + 0.12 * Math.sin(v.x * 5 + v.z * 3));
@@ -174,7 +178,7 @@ function Water() {
         <planeGeometry args={[280, RIVER_ZONE.z1 - RIVER_ZONE.z0]} />
       </mesh>
       {PONDS.map((p, i) => (
-        <mesh key={i} position={[p.x, canyonTerrain.water!(p.x, p.z), p.z]} rotation={[-Math.PI / 2, 0, 0]} material={mat}>
+        <mesh key={i} position={[p.x, canyonTerrain.water?.(p.x, p.z) ?? 0, p.z]} rotation={[-Math.PI / 2, 0, 0]} material={mat}>
           <circleGeometry args={[p.r, 40]} />
         </mesh>
       ))}

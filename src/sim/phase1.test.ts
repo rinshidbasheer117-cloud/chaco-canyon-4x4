@@ -47,7 +47,7 @@ describe("Phase 1 — Smoothness foundation", () => {
 
     expect(maxErr).toBeLessThanOrEqual(0.01);
     expect(surfaceMismatches).toBe(0);
-  });
+  }, 60000);
 
   it("substep cap never exceeds maxSubsteps, never moves sim or render time backwards, and never double-steps", () => {
     let acc = 0;

@@ -6,6 +6,8 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { VehicleSpec } from "@/sim/build";
 import type { Slot } from "@/sim/parts";
 import { VehicleModel, type WheelPose } from "./VehicleModel";
+import { useGame } from "./store";
+import { QUALITY_PRESETS, computeTargetDpr } from "./quality";
 
 export type InspectView = "exterior" | "engine" | "underside" | "frontWheel" | "rearAxle";
 
@@ -99,6 +101,8 @@ export function InspectCanvas({
   onSelect: (s: Slot) => void;
   installAnim: { slot: Slot; t0: number } | null;
 }) {
+  const { settings } = useGame();
+  const quality = QUALITY_PRESETS[settings.graphicsPreset];
   const liftY = onLift ? 1.15 : 0;
   // Static settled suspension pose: when on hoist wheels droop fully; on floor they sit at static sag
   const poses = useMemo<WheelPose[]>(() => {
@@ -120,11 +124,11 @@ export function InspectCanvas({
   const cogY = spec.cog[1] + spec.restLength - staticComp + spec.tyre.radius + liftY;
 
   return (
-    <Canvas shadows dpr={[1, 1.5]} camera={{ fov: 42, near: 0.1, far: 100, position: [4.8, 2.2, 5.2] }}>
+    <Canvas shadows={quality.shadows ? THREE.PCFShadowMap : false} dpr={computeTargetDpr(settings.graphicsPreset, settings.resolutionScale, 1)} camera={{ fov: 42, near: 0.1, far: 100, position: [4.8, 2.2, 5.2] }}>
       <color attach="background" args={["#1a1d21"]} />
       <fog attach="fog" args={["#1a1d21", 12, 30]} />
       <hemisphereLight args={["#dfe6f0", "#2a2c30", 0.55]} />
-      <directionalLight position={[6, 10, 6]} intensity={1.8} castShadow shadow-mapSize={[1024, 1024]} />
+      <directionalLight position={[6, 10, 6]} intensity={1.8} castShadow={quality.shadows} shadow-mapSize={[quality.shadowMapSize, quality.shadowMapSize]} />
       <directionalLight position={[-6, 4, -5]} intensity={0.7} color="#c8dcff" />
       <pointLight position={[0, 0.35, 0]} intensity={onLift ? 3.5 : 0.6} distance={8} color="#fff4dc" />
       <Environment>

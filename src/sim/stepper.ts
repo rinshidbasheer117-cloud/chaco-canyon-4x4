@@ -21,6 +21,7 @@ export function advanceFixedStep(
   dt: number,
   maxSubsteps: number,
   stepFn: (stepDt: number) => void,
+  result: StepResult = { acc: 0, steps: 0, alpha: 0, dropped: 0 },
 ): StepResult {
   const clampedDelta = delta > 0 ? Math.min(delta, MAX_FRAME_DELTA) : 0;
   let acc = Math.max(0, prevAcc) + clampedDelta;
@@ -39,5 +40,9 @@ export function advanceFixedStep(
     acc = 0;
   }
 
-  return { acc, steps, alpha: acc / dt, dropped };
+  result.acc = acc;
+  result.steps = steps;
+  result.alpha = acc / dt;
+  result.dropped = dropped;
+  return result;
 }

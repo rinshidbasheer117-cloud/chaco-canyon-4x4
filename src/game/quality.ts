@@ -7,14 +7,12 @@ export interface QualityConfig {
   maxDpr: number;
   shadows: boolean;
   shadowMapSize: number;
-  shadowCascades: number;
   terrainSegHigh: number;
   terrainSegLow: number;
   terrainLodDist: number;
   vegetationCount: number;
   particleCount: number;
   viewDistance: number;
-  postEffects: boolean;
 }
 
 export const QUALITY_PRESETS: Record<GraphicsPreset, QualityConfig> = {
@@ -24,14 +22,12 @@ export const QUALITY_PRESETS: Record<GraphicsPreset, QualityConfig> = {
     maxDpr: 1.0,
     shadows: false,
     shadowMapSize: 512,
-    shadowCascades: 1,
     terrainSegHigh: 32,
     terrainSegLow: 12,
     terrainLodDist: 180,
     vegetationCount: 180,
     particleCount: 180,
     viewDistance: 360,
-    postEffects: false,
   },
   medium: {
     label: "Medium",
@@ -39,14 +35,12 @@ export const QUALITY_PRESETS: Record<GraphicsPreset, QualityConfig> = {
     maxDpr: 1.25,
     shadows: true,
     shadowMapSize: 1024,
-    shadowCascades: 1,
     terrainSegHigh: 48,
     terrainSegLow: 16,
     terrainLodDist: 230,
     vegetationCount: 420,
     particleCount: 400,
     viewDistance: 500,
-    postEffects: false,
   },
   high: {
     label: "High",
@@ -54,14 +48,12 @@ export const QUALITY_PRESETS: Record<GraphicsPreset, QualityConfig> = {
     maxDpr: 1.5,
     shadows: true,
     shadowMapSize: 1024,
-    shadowCascades: 2,
     terrainSegHigh: 72,
     terrainSegLow: 24,
     terrainLodDist: 260,
     vegetationCount: 700,
     particleCount: 700,
     viewDistance: 650,
-    postEffects: true,
   },
   ultra: {
     label: "Ultra",
@@ -69,14 +61,12 @@ export const QUALITY_PRESETS: Record<GraphicsPreset, QualityConfig> = {
     maxDpr: 2.0,
     shadows: true,
     shadowMapSize: 2048,
-    shadowCascades: 2,
     terrainSegHigh: 96,
     terrainSegLow: 32,
     terrainLodDist: 320,
     vegetationCount: 1100,
     particleCount: 1100,
     viewDistance: 850,
-    postEffects: true,
   },
 };
 
