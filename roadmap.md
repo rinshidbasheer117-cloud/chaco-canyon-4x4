@@ -12,7 +12,12 @@
 ## Realism & Performance Upgrade
 - [x] Upgrade Phase 0 – Audit and baseline plan
 - [x] Upgrade Phase 1 – Smoothness foundation (perf overlay, reusable camera maths, substep cap, baked height cache with exact surface IDs, garage frameloop pause, cached vehicle materials, graphics presets + adaptive DPR)
-- [ ] Upgrade Phase 2 – Graphics & world realism, stable shadows and post effects (awaiting “continue”)
+- [ ] Upgrade Phase 2 – Graphics & world realism: textured terrain, animated water, clouds, stable shadows, real headlights
 - [ ] Upgrade Phase 3 – Vehicle redesign (procedural & original; follows Phase 2)
 - [ ] Upgrade Phase 4 – Optional user GLB model adapter (awaiting supplied models and approval)
 - [ ] Upgrade Phase 5 – Optional procedural WebAudio & dynamic camera (awaiting approval)
+
+## Trial request
+- [ ] Add a one-time 10,000,000 cr bonus without resetting saved builds or refilling on reload
+- [ ] Verify gravity, landing collisions and impact effects; correct collision friction
+- [ ] Check available 3D visualization connections and verify desktop/mobile rendering

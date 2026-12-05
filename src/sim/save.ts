@@ -28,6 +28,7 @@ export interface Settings {
 export interface SaveData {
   v: 1;
   credits: number;
+  trialCreditsGranted?: boolean;
   ownedParts: string[];
   ownedVehicles: string[];
   active: string;
@@ -71,6 +72,13 @@ export interface KV {
   setItem(k: string, v: string): void;
 }
 export const SAVE_KEY = "chaco4x4.save.v1";
+export const TRIAL_CREDITS = 10_000_000;
+
+/** One-time trial grant; purchases and all existing progress remain intact. */
+export function grantTrialCredits(save: SaveData): SaveData {
+  if (save.trialCreditsGranted) return save;
+  return { ...save, credits: save.credits + TRIAL_CREDITS, trialCreditsGranted: true };
+}
 
 function sanitizeBuild(b: Build | undefined, vid: string): Build {
   if (!b || typeof b !== "object" || !VEHICLES.some((v) => v.id === b.vehicleId))

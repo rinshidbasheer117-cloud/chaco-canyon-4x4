@@ -16,3 +16,6 @@
 - Every new mechanic gets a test in `src/sim/*.test.ts` asserting a physical outcome.
 - Runtime height queries use lazy-baked tiles with exact fallback on curved cells; rendering reuses warm tiles without baking cold ones, and surface IDs remain analytic to avoid friction changes at narrow boundaries.
 - Fixed-step physics uses `advanceFixedStep` (`src/sim/stepper.ts`) capped at `MAX_SUBSTEPS = 4` per frame to prevent slow-frame spirals; `src/game/quality.ts` is the single source of truth for graphics presets and adaptive DPR.
+- Rendering-only surface textures, grass, clouds and birds live in `src/game/WorldDetail.tsx`; they must not affect terrain collision heights or friction.
+- Trial grants use a persisted save marker and a pure grant function so reloads preserve spending and never duplicate the bonus.
+- Hull impacts expose a decaying speed signal to rendering; cosmetic impact particles must never apply forces.

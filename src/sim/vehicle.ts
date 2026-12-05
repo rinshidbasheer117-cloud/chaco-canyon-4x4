@@ -34,6 +34,7 @@ export class VehicleSim {
   transTemp = 70; brakeTemp: [number, number] = [60, 60]; brakePedal = 0;
   shaftDamage: [number, number] = [0, 0]; // front, rear
   mud = 0; heightOffset = 0; // air ride live offset
+  impact = 0; // recent hull impact speed (m/s), decays for visual effects
   winch: { anchor: Vector3; rope: number; reel: boolean } | null = null;
   boards: { x: number; z: number; uses: number }[] = [];
   spares = 0;
@@ -55,6 +56,7 @@ export class VehicleSim {
     this.pos.set(x, ground + s.tyre.radius + s.restLength * 0.7 - (s.mounts[0]?.[1] ?? 0) + 0.15, z);
     this.q.setFromAxisAngle(UP, yaw);
     this.vel.set(0, 0, 0); this.angVel.set(0, 0, 0);
+    this.impact = 0;
     this.prevPos.copy(this.pos); this.prevQ.copy(this.q);
     this.gear = 1; this.winch = null;
     if (s.trans.fullTime && this.range === "2H") this.range = "4H";
@@ -134,6 +136,7 @@ export class VehicleSim {
 
   step(dt: number, inp: DriveInput) {
     const s = this.spec, dmg = this.settings.damage;
+    this.impact *= Math.exp(-6 * dt);
     for (const k in this.eventCooldown) this.eventCooldown[k] = (this.eventCooldown[k] ?? 0) - dt;
     this.prevPos.copy(this.pos); this.prevQ.copy(this.q);
     const up = UP.clone().applyQuaternion(this.q);
@@ -302,7 +305,7 @@ export class VehicleSim {
       const patch = clamp(w.deflection / 0.035, 0.5, 2.5); // contact patch growth
       const pressureGrip = surf.loose ? 1 + 0.12 * (patch - 1) : 1 - 0.04 * Math.abs(patch - 1.1);
       const mu = surf.grip * wet * TREAD(s, g.surfId) * s.tyre.compound * pressureGrip * (w.flat ? 0.55 : 1) * (w.inWater ? 0.85 : 1);
-      const maxF = mu * fs * (1 - Math.max(0, fs / ((s.mass * 9.81) / 4) - 1) * 0.08); // load sensitivity
+      const maxF = mu * fs * Math.max(0.2, 1 - Math.max(0, fs / ((s.mass * 9.81) / 4) - 1) * 0.08); // load sensitivity must never invert grip on hard landings
       const latStiff = 7 * clamp(Math.sqrt(psi / 30), 0.45, 1.2) * (s.tyre.sidewall < 0.1 ? 1.15 : 1);
       const alpha = Math.atan2(vLat, Math.max(Math.abs(vLong), 3));
       let fy = -maxF * Math.tanh(alpha * latStiff);
@@ -377,7 +380,9 @@ export class VehicleSim {
       const protectedZone = s.ext.protect.has(zone);
       const fric = zone === "axle" ? 0.5 : protectedZone ? 0.25 : 0.6;
       const vt = vc.clone().addScaledVector(n, -vn);
-      const ft = vt.lengthSq() > 1e-6 ? vt.normalize().multiplyScalar(-Math.min(fn * fric, vt.length() * s.mass * 4)) : v3();
+      const tangentialSpeed = vt.length();
+      const ft = tangentialSpeed > 1e-3 ? vt.multiplyScalar(-Math.min(fn * fric, tangentialSpeed * s.mass * 4) / tangentialSpeed) : v3();
+      this.impact = Math.max(this.impact, Math.max(0, -vn));
       addForceAt(n.multiplyScalar(fn).add(ft), c);
       if (dmg && -vn > 2.5 && !protectedZone) {
         const hit = (-vn - 2.5) * 0.06;

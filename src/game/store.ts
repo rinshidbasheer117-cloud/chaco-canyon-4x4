@@ -2,11 +2,12 @@
 import { useSyncExternalStore } from "react";
 import { getPart, stockBuild, validateBuild, type Build, type Tune } from "@/sim/build";
 import { ALL_SLOTS, partById, type Part, type Slot } from "@/sim/parts";
-import { loadSave, writeSave, type SaveData, type Settings } from "@/sim/save";
+import { grantTrialCredits, loadSave, writeSave, type SaveData, type Settings } from "@/sim/save";
 import { vehicleById } from "@/sim/vehicles";
 
 const kv = typeof window !== "undefined" ? window.localStorage : null;
-let state: SaveData = loadSave(kv);
+let state: SaveData = grantTrialCredits(loadSave(kv));
+writeSave(kv, state);
 const stockCache = new Map<string, Build>();
 const subs = new Set<() => void>();
 function set(next: SaveData) { state = next; writeSave(kv, state); subs.forEach((f) => f()); }

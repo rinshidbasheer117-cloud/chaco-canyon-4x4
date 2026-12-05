@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { PerformanceMonitor } from "@react-three/drei";
+import { Environment, Lightformer, PerformanceMonitor } from "@react-three/drei";
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { POIS, SURFACES } from "@/sim/terrain";
@@ -59,6 +59,7 @@ function Particles({
   count: number;
 }) {
   const N = Math.max(64, count);
+  const lastImpact = useRef(0);
   const st = useMemo(
     () => ({
       p: new Float32Array(N * 3),
@@ -94,6 +95,20 @@ function Particles({
   useFrame((_, dtr) => {
     const dt = Math.min(dtr, 0.05);
     const sim = simRef.current;
+    if (sim.impact > 2.5 && sim.impact > lastImpact.current + 0.5) {
+      for (let i = 0; i < 24; i++) {
+        const k = st.i++ % N;
+        st.p[k * 3] = sim.pos.x + (Math.random() - 0.5) * sim.spec.track;
+        st.p[k * 3 + 1] = sim.pos.y - 0.35;
+        st.p[k * 3 + 2] = sim.pos.z + (Math.random() - 0.5) * sim.spec.def.wheelbase;
+        st.v[k * 3] = (Math.random() - 0.5) * 5;
+        st.v[k * 3 + 1] = 1 + Math.random() * 3;
+        st.v[k * 3 + 2] = (Math.random() - 0.5) * 5;
+        st.c[k * 3] = 0.85; st.c[k * 3 + 1] = 0.65; st.c[k * 3 + 2] = 0.35;
+        st.life[k] = 0.7;
+      }
+    }
+    lastImpact.current = sim.impact;
     for (const w of sim.wheels) {
       if (!w.contact) continue;
       const surf = SURFACES[w.surface];
@@ -371,6 +386,7 @@ const BodyHolder = forwardRef<
         heightOffset={() => simRef.current.heightOffset}
         mud={() => simRef.current.mud}
         lightsOn={lights}
+        braking={() => simRef.current.brakePedal > 0.05}
       />
     </group>
   );
@@ -544,6 +560,7 @@ export default function Game() {
           shadows={quality.shadows ? "percentage" : false}
           dpr={targetDpr}
           camera={{ fov: 60, near: 0.1, far: 4000, position: [0, 6, -12] }}
+          gl={{ toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
           onCreated={() => setReady(true)}
         >
           <PerformanceMonitor
@@ -559,7 +576,13 @@ export default function Game() {
           <color attach="background" args={["#d9b48f"]} />
           <fog attach="fog" args={["#d9b48f", 60, quality.viewDistance]} />
           <Atmosphere world={world} target={() => simRef.current.pos} quality={quality} />
+          <Environment resolution={64} frames={1}>
+            <Lightformer intensity={1.4} position={[0, 5, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[12, 12, 1]} />
+            <Lightformer intensity={0.5} position={[-5, 2, 0]} rotation={[0, Math.PI / 2, 0]} scale={[8, 4, 1]} />
+          </Environment>
           <World
+            world={world}
+            target={() => simRef.current.pos}
             discovered={game.discovered}
             quality={quality}
             onTerrainProgress={onTerrainProgress}

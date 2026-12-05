@@ -23,6 +23,7 @@ export interface ModelProps {
   onSelect?: (s: Slot) => void;
   installAnim?: { slot: Slot; t0: number } | null;
   lightsOn?: boolean;
+  braking?: () => boolean;
 }
 
 const LIME = new THREE.Color("#b6f03c");
@@ -128,6 +129,14 @@ function Anim({
   return <group ref={g}>{children}</group>;
 }
 
+function HeadlightBeam({ x, y, z, power }: { x: number; y: number; z: number; power: number }) {
+  const target = useMemo(() => new THREE.Object3D(), []);
+  return <>
+    <spotLight position={[x, y, z]} angle={0.42} penumbra={0.55} intensity={450 + power * 380} distance={70 + power * 25} decay={2} color="#fff3d6" target={target} />
+    <primitive object={target} position={[x * 1.2, y - 1.2, z + 30]} />
+  </>;
+}
+
 export function VehicleModel({
   spec,
   wheels,
@@ -138,6 +147,7 @@ export function VehicleModel({
   onSelect,
   installAnim,
   lightsOn,
+  braking,
 }: ModelProps) {
   const v = spec.def;
   const { length: L, width: Wd, height: H, style } = v.body;
@@ -153,10 +163,12 @@ export function VehicleModel({
   const P = <S extends Slot>(s: S) => getPart(spec.build, s);
   const has = (s: Slot) => !P(s).id.endsWith(":stock");
   const paint = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: v.body.color, metalness: 0.45, roughness: 0.5 }),
+    () => new THREE.MeshPhysicalMaterial({ color: v.body.color, metalness: 0.45, roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.22 }),
     [v.body.color],
   );
   const base = useMemo(() => new THREE.Color(v.body.color), [v.body.color]);
+  const tailMaterial = useMemo(() => new THREE.MeshStandardMaterial({ color: "#7a1010", emissive: "#ff2010", emissiveIntensity: 0.35 }), []);
+  useEffect(() => () => tailMaterial.dispose(), [tailMaterial]);
   useEffect(
     () => () => {
       paint.dispose();
@@ -209,6 +221,7 @@ export function VehicleModel({
   );
 
   useFrame(() => {
+    tailMaterial.emissiveIntensity = braking?.() ? 3 : lightsOn ? 0.9 : 0.2;
     const ws = wheels();
     const ho = heightOffset?.() ?? 0;
     ws.forEach((w, i) => {
@@ -351,13 +364,23 @@ export function VehicleModel({
             <boxGeometry args={[W * 0.84, cabinH * 0.6, 0.02]} />
           </mesh>
           {[-1, 1].map((sx) => (
+            <group key={sx}>
             <mesh
-              key={sx}
               position={[sx * (W * 0.47 + 0.005), cabinH * 0.58, 0]}
               material={mat(glass, undefined, 0.9, 0.1)}
             >
               <boxGeometry args={[0.02, cabinH * 0.5, cabinLen * 0.86]} />
             </mesh>
+            <mesh position={[sx * (W * 0.5 + 0.12), cabinH * 0.22, cabinLen * 0.37]} castShadow material={mat("#202326", undefined, 0.65, 0.25)}>
+              <boxGeometry args={[0.22, 0.18, 0.28]} />
+            </mesh>
+            <mesh position={[sx * (W * 0.5 + 0.025), -lowerH * 0.15, -cabinLen * 0.2]} material={mat("#303338", undefined, 0.8, 0.24)}>
+              <boxGeometry args={[0.035, 0.04, 0.17]} />
+            </mesh>
+            <mesh position={[sx * (W * 0.5 + 0.006), -lowerH * 0.45, -cabinLen * 0.4]} material={mat("#202326")}>
+              <boxGeometry args={[0.012, lowerH * 0.75, 0.008]} />
+            </mesh>
+            </group>
           ))}
         </group>
       )}
@@ -517,7 +540,7 @@ export function VehicleModel({
           </mesh>
           <mesh
             position={[sx * W * 0.42, bot + lowerH * 0.75, rz - 0.005]}
-            material={mat("#7a1010", undefined, 0.3, 0.6, "#ff2010")}
+            material={tailMaterial}
           >
             <boxGeometry args={[0.14, 0.12, 0.02]} />
           </mesh>
@@ -866,12 +889,7 @@ export function VehicleModel({
       })}
       {lightsOn && (
         <>
-          <pointLight
-            position={[0, bot + lowerH * 0.75, fz + 3.5]}
-            intensity={14 + spec.ext.light * 12}
-            distance={35 + spec.ext.light * 20}
-            color="#fff3d6"
-          />
+          {[-1, 1].map(sx => <HeadlightBeam key={sx} x={sx * W * 0.36} y={bot + lowerH * 0.75} z={fz + 0.03} power={spec.ext.light} />)}
         </>
       )}
     </group>

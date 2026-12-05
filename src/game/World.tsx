@@ -15,6 +15,7 @@ import {
 } from "@/sim/terrain";
 import { bakedCanyonTerrain } from "@/sim/terrain-grid";
 import type { QualityConfig } from "./quality";
+import { Birds, Clouds, Grass, surfaceTexture, terrainMaterial } from "./WorldDetail";
 
 export interface WorldState {
   time: number;
@@ -66,6 +67,15 @@ function chunkGeo(cx: number, cz: number, seg: number) {
   }
   g.setAttribute("color", new THREE.BufferAttribute(col, 3));
   g.computeVertexNormals();
+  const normals = g.attributes["normal"];
+  const rock = SURFACES.rock.color;
+  if (normals) for (let i = 0; i < p.count; i++) {
+    const mix = THREE.MathUtils.smoothstep(1 - normals.getY(i), 0.1, 0.55);
+    for (let axis = 0; axis < 3; axis++) {
+      const k = i * 3 + axis;
+      col[k] = (col[k] ?? 0) * (1 - mix) + (rock[axis] ?? 0) * mix;
+    }
+  }
   g.translate(-cx, 0, -cz);
   return g;
 }
@@ -103,15 +113,17 @@ function Terrain({
   segLow,
   lodDist,
   onProgress,
+  world,
 }: {
   segHigh: number;
   segLow: number;
   lodDist: number;
   onProgress?: (ready: number, total: number) => void;
+  world: React.MutableRefObject<WorldState>;
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const mat = useMemo(
-    () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
+    terrainMaterial,
     [],
   );
   const nextIdx = useRef(0);
@@ -121,6 +133,7 @@ function Terrain({
   useEffect(
     () => () => {
       mat.dispose();
+      mat.map?.dispose();
     },
     [mat],
   );
@@ -145,6 +158,8 @@ function Terrain({
 
   // Stream remaining chunks across frames (2 chunks per frame) to avoid a main-thread load freeze.
   useFrame(() => {
+    mat.color.setScalar(1 - world.current.wetness * 0.28);
+    mat.roughness = 0.96 - world.current.wetness * 0.34;
     const grp = groupRef.current;
     if (!grp || nextIdx.current >= CHUNK_COORDS.length) return;
     const end = Math.min(CHUNK_COORDS.length, nextIdx.current + 2);
@@ -163,17 +178,10 @@ function Terrain({
 function Boulders() {
   const mesh = useMemo(() => {
     const g = new THREE.IcosahedronGeometry(1, 2);
-    const p = g.attributes["position"];
-    if (!p) throw new Error("Boulder geometry has no positions");
-    for (let i = 0; i < p.count; i++) {
-      const v = new THREE.Vector3().fromBufferAttribute(p, i);
-      v.multiplyScalar(0.92 + 0.12 * Math.sin(v.x * 5 + v.z * 3));
-      p.setXYZ(i, v.x, v.y, v.z);
-    }
-    g.computeVertexNormals();
+    const detail = surfaceTexture();
     const m = new THREE.InstancedMesh(
       g,
-      new THREE.MeshStandardMaterial({ color: "#9a5a3c", roughness: 0.9 }),
+      new THREE.MeshStandardMaterial({ color: "#9a5a3c", roughness: 0.9, bumpMap: detail, bumpScale: 0.12 }),
       BOULDERS.length,
     );
     const o = new THREE.Object3D();
@@ -188,6 +196,11 @@ function Boulders() {
     m.receiveShadow = true;
     return m;
   }, []);
+  useEffect(() => () => {
+    mesh.geometry.dispose();
+    const material = mesh.material as THREE.MeshStandardMaterial;
+    material.bumpMap?.dispose(); material.dispose();
+  }, [mesh]);
   return <primitive object={mesh} />;
 }
 
@@ -200,7 +213,9 @@ function Shrubs({ maxCount }: { maxCount: number }) {
       if (Math.hypot(x, z) < 100) continue;
       const s = bakedCanyonTerrain.surface(x, z);
       if (s !== "dirt" && s !== "gravel") continue;
-      pts.push([x, bakedCanyonTerrain.baseHeight(x, z), z, 0.6 + ((i * 7) % 10) / 8]);
+      const h = bakedCanyonTerrain.baseHeight(x, z);
+      if ((canyonTerrain.water?.(x, z) ?? -Infinity) > h - 0.3) continue;
+      pts.push([x, h, z, 0.6 + ((i * 7) % 10) / 8]);
     }
     const m = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(1, 0),
@@ -227,18 +242,36 @@ function Shrubs({ maxCount }: { maxCount: number }) {
   return <primitive object={mesh} />;
 }
 
-function Water() {
+function Water({ world }: { world: React.MutableRefObject<WorldState> }) {
+  const time = useMemo(() => ({ value: 0 }), []);
   const mat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
+    () => {
+      const material = new THREE.MeshStandardMaterial({
         color: "#3d6f73",
         transparent: true,
         opacity: 0.72,
         roughness: 0.08,
         metalness: 0.2,
-      }),
-    [],
+        depthWrite: false,
+      });
+      material.onBeforeCompile = shader => {
+        shader.uniforms["uRippleTime"] = time;
+        shader.vertexShader = 'uniform float uRippleTime;\n' + shader.vertexShader
+          .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+            objectNormal = normalize(vec3(-0.0275 * cos(position.x * 0.55 + uRippleTime * 1.3), 0.032 * sin(position.y * 0.8 + uRippleTime * 0.8), 1.0));`)
+          .replace('#include <begin_vertex>', `#include <begin_vertex>
+            transformed.z += sin(position.x * 0.55 + uRippleTime * 1.3) * 0.05 + cos(position.y * 0.8 + uRippleTime * 0.8) * 0.04;`);
+      };
+      material.customProgramCacheKey = () => 'water-ripples-v1';
+      return material;
+    },
+    [time],
   );
+  useFrame((_, dt) => {
+    time.value += Math.min(dt, 0.05);
+    mat.roughness = world.current.weather === "rain" ? 0.25 : 0.12;
+  });
+  useEffect(() => () => mat.dispose(), [mat]);
   return (
     <>
       <mesh
@@ -246,7 +279,7 @@ function Water() {
         rotation={[-Math.PI / 2, 0, 0]}
         material={mat}
       >
-        <planeGeometry args={[280, RIVER_ZONE.z1 - RIVER_ZONE.z0]} />
+        <planeGeometry args={[280, RIVER_ZONE.z1 - RIVER_ZONE.z0, 100, 20]} />
       </mesh>
       {PONDS.map((p, i) => (
         <mesh
@@ -255,7 +288,7 @@ function Water() {
           rotation={[-Math.PI / 2, 0, 0]}
           material={mat}
         >
-          <circleGeometry args={[p.r, 40]} />
+          <ringGeometry args={[0, p.r, 64, 12]} />
         </mesh>
       ))}
     </>
@@ -320,6 +353,7 @@ export function Atmosphere({
   const hemi = useRef<THREE.HemisphereLight>(null);
   const { scene, camera } = useThree();
   const sunPos = useRef(new THREE.Vector3(1, 1, 0));
+  const shadowAnchor = useMemo(() => new THREE.Vector3(), []);
   const skyRef = useRef<THREE.Mesh>(null);
   const rain = useMemo(() => {
     const g = new THREE.BufferGeometry();
@@ -341,13 +375,15 @@ export function Atmosphere({
     const over = w.weather === "clear" ? 1 : w.weather === "dust" ? 0.55 : 0.45;
     const t = target();
     if (sun.current) {
-      sun.current.position.copy(t).addScaledVector(sunPos.current, 120);
-      sun.current.target.position.copy(t);
+      const texel = 100 / quality.shadowMapSize;
+      shadowAnchor.copy(t).divideScalar(texel).round().multiplyScalar(texel);
+      sun.current.position.copy(shadowAnchor).addScaledVector(sunPos.current, 120);
+      sun.current.target.position.copy(shadowAnchor);
       sun.current.target.updateMatrixWorld();
       sun.current.intensity = 2.2 * day * over;
       sun.current.color.setHSL(0.09, 0.6, 0.6 + 0.3 * Math.min(1, elev * 2));
     }
-    if (hemi.current) hemi.current.intensity = 0.12 + 0.55 * day * (0.6 + 0.4 * over);
+    if (hemi.current) hemi.current.intensity = 0.3 + 0.55 * day * (0.6 + 0.4 * over);
     const baseFog =
       w.weather === "dust" ? FOG_DUST : w.weather === "clear" ? FOG_CLEAR : FOG_OVERCAST;
     FOG_SCRATCH.copy(baseFog).multiplyScalar(0.12 + 0.88 * day);
@@ -399,6 +435,8 @@ export function Atmosphere({
         shadow-camera-top={50}
         shadow-camera-bottom={-50}
         shadow-camera-far={300}
+        shadow-normalBias={0.035}
+        shadow-bias={-0.0002}
       />
       <primitive object={rain} />
     </>
@@ -409,14 +447,19 @@ export function World({
   discovered,
   quality,
   onTerrainProgress,
+  world,
+  target,
 }: {
   discovered: string[];
   quality: QualityConfig;
   onTerrainProgress?: (ready: number, total: number) => void;
+  world: React.MutableRefObject<WorldState>;
+  target: () => THREE.Vector3;
 }) {
   return (
     <>
       <Terrain
+        world={world}
         segHigh={quality.terrainSegHigh}
         segLow={quality.terrainSegLow}
         lodDist={quality.terrainLodDist}
@@ -424,7 +467,10 @@ export function World({
       />
       <Boulders />
       <Shrubs maxCount={quality.vegetationCount} />
-      <Water />
+      <Grass count={quality.vegetationCount * 2} />
+      <Water world={world} />
+      <Clouds world={world} />
+      <Birds world={world} target={target} />
       <Landmarks discovered={discovered} />
     </>
   );
