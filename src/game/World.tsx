@@ -3,11 +3,24 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { Sky, Stars } from "@react-three/drei";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { BOULDERS, canyonTerrain, fbm, PONDS, POIS, RIVER_ZONE, SURFACES, WORLD_SIZE } from "@/sim/terrain";
+import {
+  BOULDERS,
+  canyonTerrain,
+  fbm,
+  PONDS,
+  POIS,
+  RIVER_ZONE,
+  SURFACES,
+  WORLD_SIZE,
+} from "@/sim/terrain";
 import { bakedCanyonTerrain } from "@/sim/terrain-grid";
 import type { QualityConfig } from "./quality";
 
-export interface WorldState { time: number; weather: "clear" | "overcast" | "rain" | "dust"; wetness: number }
+export interface WorldState {
+  time: number;
+  weather: "clear" | "overcast" | "rain" | "dust";
+  wetness: number;
+}
 
 // Pre-allocated scratch colors so Atmosphere.useFrame allocates nothing per frame.
 const FOG_DUST = new THREE.Color("#b98a5a");
@@ -41,12 +54,15 @@ function chunkGeo(cx: number, cz: number, seg: number) {
   if (!p) return g;
   const col = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), z = p.getZ(i);
+    const x = p.getX(i),
+      z = p.getZ(i);
     const h = bakedCanyonTerrain.baseHeight(x, z);
     p.setY(i, h);
     const c = SURFACES[bakedCanyonTerrain.surface(x, z)].color;
     const strata = 0.9 + 0.1 * Math.sin(h * 1.3) + (fbm(x / 6, z / 6) - 0.5) * 0.18;
-    col[i * 3] = c[0] * strata; col[i * 3 + 1] = c[1] * strata; col[i * 3 + 2] = c[2] * strata;
+    col[i * 3] = c[0] * strata;
+    col[i * 3 + 1] = c[1] * strata;
+    col[i * 3 + 2] = c[2] * strata;
   }
   g.setAttribute("color", new THREE.BufferAttribute(col, 3));
   g.computeVertexNormals();
@@ -54,7 +70,14 @@ function chunkGeo(cx: number, cz: number, seg: number) {
   return g;
 }
 
-function buildChunkLod(cx: number, cz: number, segHigh: number, segLow: number, lodDist: number, mat: THREE.MeshStandardMaterial) {
+function buildChunkLod(
+  cx: number,
+  cz: number,
+  segHigh: number,
+  segLow: number,
+  lodDist: number,
+  mat: THREE.MeshStandardMaterial,
+) {
   const lod = new THREE.LOD();
   lod.position.set(cx, 0, cz);
   const mHigh = new THREE.Mesh(chunkGeo(cx, cz, segHigh), mat);
@@ -87,12 +110,20 @@ function Terrain({
   onProgress?: (ready: number, total: number) => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), []);
+  const mat = useMemo(
+    () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
+    [],
+  );
   const nextIdx = useRef(0);
   const progressCb = useRef(onProgress);
   progressCb.current = onProgress;
 
-  useEffect(() => () => { mat.dispose(); }, [mat]);
+  useEffect(
+    () => () => {
+      mat.dispose();
+    },
+    [mat],
+  );
 
   useEffect(() => {
     const grp = groupRef.current;
@@ -107,7 +138,9 @@ function Terrain({
     }
     nextIdx.current = initial;
     progressCb.current?.(initial, CHUNK_COORDS.length);
-    return () => { disposeGroupGeometries(grp); };
+    return () => {
+      disposeGroupGeometries(grp);
+    };
   }, [segHigh, segLow, lodDist, mat]);
 
   // Stream remaining chunks across frames (2 chunks per frame) to avoid a main-thread load freeze.
@@ -138,13 +171,21 @@ function Boulders() {
       p.setXYZ(i, v.x, v.y, v.z);
     }
     g.computeVertexNormals();
-    const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: "#9a5a3c", roughness: 0.9 }), BOULDERS.length);
+    const m = new THREE.InstancedMesh(
+      g,
+      new THREE.MeshStandardMaterial({ color: "#9a5a3c", roughness: 0.9 }),
+      BOULDERS.length,
+    );
     const o = new THREE.Object3D();
     BOULDERS.forEach((b, i) => {
-      o.position.set(b.x, b.cy, b.z); o.scale.set(b.r, b.r * b.sy, b.r); o.rotation.y = i; o.updateMatrix();
+      o.position.set(b.x, b.cy, b.z);
+      o.scale.set(b.r, b.r * b.sy, b.r);
+      o.rotation.y = i;
+      o.updateMatrix();
       m.setMatrixAt(i, o.matrix);
     });
-    m.castShadow = true; m.receiveShadow = true;
+    m.castShadow = true;
+    m.receiveShadow = true;
     return m;
   }, []);
   return <primitive object={mesh} />;
@@ -154,31 +195,66 @@ function Shrubs({ maxCount }: { maxCount: number }) {
   const mesh = useMemo(() => {
     const pts: [number, number, number, number][] = [];
     for (let i = 0; i < 3600 && pts.length < maxCount; i++) {
-      const x = (Math.sin(i * 12.9898) * 43758.5453 % 1) * 400, z = (Math.sin(i * 78.233) * 12345.678 % 1) * 400;
+      const x = ((Math.sin(i * 12.9898) * 43758.5453) % 1) * 400,
+        z = ((Math.sin(i * 78.233) * 12345.678) % 1) * 400;
       if (Math.hypot(x, z) < 100) continue;
       const s = bakedCanyonTerrain.surface(x, z);
       if (s !== "dirt" && s !== "gravel") continue;
       pts.push([x, bakedCanyonTerrain.baseHeight(x, z), z, 0.6 + ((i * 7) % 10) / 8]);
     }
-    const m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: "#5f6b3a", roughness: 1, flatShading: true }), pts.length);
+    const m = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(1, 0),
+      new THREE.MeshStandardMaterial({ color: "#5f6b3a", roughness: 1, flatShading: true }),
+      pts.length,
+    );
     const o = new THREE.Object3D();
-    pts.forEach(([x, y, z, s], i) => { o.position.set(x, y + s * 0.4, z); o.scale.set(s, s * 0.7, s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+    pts.forEach(([x, y, z, s], i) => {
+      o.position.set(x, y + s * 0.4, z);
+      o.scale.set(s, s * 0.7, s);
+      o.updateMatrix();
+      m.setMatrixAt(i, o.matrix);
+    });
     m.castShadow = true;
     return m;
   }, [maxCount]);
-  useEffect(() => () => { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); }, [mesh]);
+  useEffect(
+    () => () => {
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    },
+    [mesh],
+  );
   return <primitive object={mesh} />;
 }
 
 function Water() {
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#3d6f73", transparent: true, opacity: 0.72, roughness: 0.08, metalness: 0.2 }), []);
+  const mat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: "#3d6f73",
+        transparent: true,
+        opacity: 0.72,
+        roughness: 0.08,
+        metalness: 0.2,
+      }),
+    [],
+  );
   return (
     <>
-      <mesh position={[0, RIVER_ZONE.level, (RIVER_ZONE.z0 + RIVER_ZONE.z1) / 2]} rotation={[-Math.PI / 2, 0, 0]} material={mat}>
+      <mesh
+        position={[0, RIVER_ZONE.level, (RIVER_ZONE.z0 + RIVER_ZONE.z1) / 2]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        material={mat}
+      >
         <planeGeometry args={[280, RIVER_ZONE.z1 - RIVER_ZONE.z0]} />
       </mesh>
       {PONDS.map((p, i) => (
-        <mesh key={i} position={[p.x, canyonTerrain.water?.(p.x, p.z) ?? 0, p.z]} rotation={[-Math.PI / 2, 0, 0]} material={mat}>
+        <mesh
+          key={i}
+          position={[p.x, canyonTerrain.water?.(p.x, p.z) ?? 0, p.z]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          material={mat}
+        >
           <circleGeometry args={[p.r, 40]} />
         </mesh>
       ))}
@@ -191,9 +267,18 @@ function Landmarks({ discovered }: { discovered: string[] }) {
     <>
       {/* workshop at the pad */}
       <group position={[-34, 0, -18]}>
-        <mesh position={[0, 3, 0]} castShadow receiveShadow><boxGeometry args={[16, 6, 12]} /><meshStandardMaterial color="#4b4f55" metalness={0.6} roughness={0.5} /></mesh>
-        <mesh position={[0, 2.4, 6.01]}><boxGeometry args={[10, 4.8, 0.05]} /><meshStandardMaterial color="#1a1c1f" /></mesh>
-        <mesh position={[0, 5.3, 6.05]}><boxGeometry args={[8, 0.6, 0.05]} /><meshStandardMaterial color="#b6f03c" emissive="#b6f03c" emissiveIntensity={0.6} /></mesh>
+        <mesh position={[0, 3, 0]} castShadow receiveShadow>
+          <boxGeometry args={[16, 6, 12]} />
+          <meshStandardMaterial color="#4b4f55" metalness={0.6} roughness={0.5} />
+        </mesh>
+        <mesh position={[0, 2.4, 6.01]}>
+          <boxGeometry args={[10, 4.8, 0.05]} />
+          <meshStandardMaterial color="#1a1c1f" />
+        </mesh>
+        <mesh position={[0, 5.3, 6.05]}>
+          <boxGeometry args={[8, 0.6, 0.05]} />
+          <meshStandardMaterial color="#b6f03c" emissive="#b6f03c" emissiveIntensity={0.6} />
+        </mesh>
       </group>
       {POIS.filter((p) => !discovered.includes(p.id)).map((p) => (
         <mesh key={p.id} position={[p.x, canyonTerrain.height(p.x, p.z) + 20, p.z]}>
@@ -204,8 +289,17 @@ function Landmarks({ discovered }: { discovered: string[] }) {
       {/* kiva ruins */}
       <group position={[255, bakedCanyonTerrain.baseHeight(255, -300), -300]}>
         {Array.from({ length: 18 }).map((_, i) => (
-          <mesh key={i} position={[Math.cos(i / 18 * Math.PI * 2) * 7, 0.8, Math.sin(i / 18 * Math.PI * 2) * 7]} castShadow>
-            <boxGeometry args={[2.2, 1.6 + (i % 3) * 0.5, 0.8]} /><meshStandardMaterial color="#b98a62" roughness={1} />
+          <mesh
+            key={i}
+            position={[
+              Math.cos((i / 18) * Math.PI * 2) * 7,
+              0.8,
+              Math.sin((i / 18) * Math.PI * 2) * 7,
+            ]}
+            castShadow
+          >
+            <boxGeometry args={[2.2, 1.6 + (i % 3) * 0.5, 0.8]} />
+            <meshStandardMaterial color="#b98a62" roughness={1} />
           </mesh>
         ))}
       </group>
@@ -233,7 +327,10 @@ export function Atmosphere({
     const a = new Float32Array(n * 3);
     for (let i = 0; i < n * 3; i++) a[i] = (Math.random() - 0.5) * 60;
     g.setAttribute("position", new THREE.BufferAttribute(a, 3));
-    return new THREE.Points(g, new THREE.PointsMaterial({ color: "#c9d4dc", size: 0.08, transparent: true, opacity: 0.7 }));
+    return new THREE.Points(
+      g,
+      new THREE.PointsMaterial({ color: "#c9d4dc", size: 0.08, transparent: true, opacity: 0.7 }),
+    );
   }, []);
   useFrame((_, dt) => {
     const w = world.current;
@@ -245,18 +342,25 @@ export function Atmosphere({
     const t = target();
     if (sun.current) {
       sun.current.position.copy(t).addScaledVector(sunPos.current, 120);
-      sun.current.target.position.copy(t); sun.current.target.updateMatrixWorld();
+      sun.current.target.position.copy(t);
+      sun.current.target.updateMatrixWorld();
       sun.current.intensity = 2.2 * day * over;
       sun.current.color.setHSL(0.09, 0.6, 0.6 + 0.3 * Math.min(1, elev * 2));
     }
     if (hemi.current) hemi.current.intensity = 0.12 + 0.55 * day * (0.6 + 0.4 * over);
-    const baseFog = w.weather === "dust" ? FOG_DUST : w.weather === "clear" ? FOG_CLEAR : FOG_OVERCAST;
+    const baseFog =
+      w.weather === "dust" ? FOG_DUST : w.weather === "clear" ? FOG_CLEAR : FOG_OVERCAST;
     FOG_SCRATCH.copy(baseFog).multiplyScalar(0.12 + 0.88 * day);
     const fog = scene.fog as THREE.Fog | null;
     if (fog) {
       fog.color.copy(FOG_SCRATCH);
       fog.near = w.weather === "dust" ? 10 : 60;
-      fog.far = w.weather === "dust" ? 120 : w.weather === "clear" ? quality.viewDistance : Math.min(280, quality.viewDistance);
+      fog.far =
+        w.weather === "dust"
+          ? 120
+          : w.weather === "clear"
+            ? quality.viewDistance
+            : Math.min(280, quality.viewDistance);
     }
     if (scene.background instanceof THREE.Color) scene.background.copy(FOG_SCRATCH);
     const mat = skyRef.current?.material as THREE.ShaderMaterial | undefined;
@@ -276,7 +380,13 @@ export function Atmosphere({
   });
   return (
     <>
-      <Sky ref={skyRef as never} distance={4000} sunPosition={[1, 0.5, 0.3]} turbidity={6} rayleigh={1.2} />
+      <Sky
+        ref={skyRef as never}
+        distance={4000}
+        sunPosition={[1, 0.5, 0.3]}
+        turbidity={6}
+        rayleigh={1.2}
+      />
       <Stars radius={600} depth={50} count={2500} factor={6} fade />
       <hemisphereLight ref={hemi} args={["#ffe9cc", "#6b4a33", 0.5]} />
       <directionalLight

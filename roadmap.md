@@ -11,8 +11,8 @@
 
 ## Realism & Performance Upgrade
 - [x] Upgrade Phase 0 – Audit and baseline plan
-- [ ] Upgrade Phase 1 – Smoothness foundation (perf overlay, zero-alloc stepper, substep cap, baked terrain cache, garage frameloop pause, vehicle model hoisting, graphics presets + adaptive DPR)
-- [ ] Upgrade Phase 2 – Graphics & world realism
-- [ ] Upgrade Phase 3 – Vehicle redesign (procedural & original)
-- [ ] Upgrade Phase 4 – Optional user GLB model adapter
-- [ ] Upgrade Phase 5 – Optional procedural WebAudio & dynamic camera
+- [x] Upgrade Phase 1 – Smoothness foundation (perf overlay, reusable camera maths, substep cap, baked height cache with exact surface IDs, garage frameloop pause, cached vehicle materials, graphics presets + adaptive DPR)
+- [ ] Upgrade Phase 2 – Graphics & world realism, stable shadows and post effects (awaiting “continue”)
+- [ ] Upgrade Phase 3 – Vehicle redesign (procedural & original; follows Phase 2)
+- [ ] Upgrade Phase 4 – Optional user GLB model adapter (awaiting supplied models and approval)
+- [ ] Upgrade Phase 5 – Optional procedural WebAudio & dynamic camera (awaiting approval)

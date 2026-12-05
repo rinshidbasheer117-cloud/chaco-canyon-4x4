@@ -11,7 +11,10 @@ import { QUALITY_PRESETS, computeTargetDpr } from "./quality";
 
 export type InspectView = "exterior" | "engine" | "underside" | "frontWheel" | "rearAxle";
 
-const VIEW_PRESETS: Record<InspectView, { pos: [number, number, number]; target: [number, number, number] }> = {
+const VIEW_PRESETS: Record<
+  InspectView,
+  { pos: [number, number, number]; target: [number, number, number] }
+> = {
   exterior: { pos: [4.8, 2.2, 5.2], target: [0, 0.9, 0] },
   engine: { pos: [1.8, 2.4, 3.2], target: [0, 1.15, 1.25] },
   underside: { pos: [3.2, 0.45, 2.2], target: [0, 0.65, 0] },
@@ -28,7 +31,11 @@ function CameraRig({ view, liftY }: { view: InspectView; liftY: number }) {
 
   useEffect(() => {
     const p = VIEW_PRESETS[view];
-    goalPos.current.set(p.pos[0], p.pos[1] + (view === "underside" ? liftY * 0.4 : liftY * 0.7), p.pos[2]);
+    goalPos.current.set(
+      p.pos[0],
+      p.pos[1] + (view === "underside" ? liftY * 0.4 : liftY * 0.7),
+      p.pos[2],
+    );
     goalTgt.current.set(p.target[0], p.target[1] + liftY, p.target[2]);
     animating.current = true;
   }, [view, liftY]);
@@ -109,8 +116,12 @@ export function InspectCanvas({
     const g = 9.81;
     const fLoad = (spec.mass * g * spec.frontShare) / 2;
     const rLoad = (spec.mass * g * (1 - spec.frontShare)) / 2;
-    const compF = onLift ? 0 : Math.min(spec.travel * 0.85, Math.max(0, fLoad / spec.kF - spec.preloadF));
-    const compR = onLift ? 0 : Math.min(spec.travel * 0.85, Math.max(0, rLoad / spec.kR - spec.preloadR));
+    const compF = onLift
+      ? 0
+      : Math.min(spec.travel * 0.85, Math.max(0, fLoad / spec.kF - spec.preloadF));
+    const compR = onLift
+      ? 0
+      : Math.min(spec.travel * 0.85, Math.max(0, rLoad / spec.kR - spec.preloadR));
     return [compF, compF, compR, compR].map((compression) => ({
       compression,
       spin: 0,
@@ -124,17 +135,43 @@ export function InspectCanvas({
   const cogY = spec.cog[1] + spec.restLength - staticComp + spec.tyre.radius + liftY;
 
   return (
-    <Canvas shadows={quality.shadows ? THREE.PCFShadowMap : false} dpr={computeTargetDpr(settings.graphicsPreset, settings.resolutionScale, 1)} camera={{ fov: 42, near: 0.1, far: 100, position: [4.8, 2.2, 5.2] }}>
+    <Canvas
+      shadows={quality.shadows ? "percentage" : false}
+      dpr={computeTargetDpr(settings.graphicsPreset, settings.resolutionScale, 1)}
+      camera={{ fov: 42, near: 0.1, far: 100, position: [4.8, 2.2, 5.2] }}
+    >
       <color attach="background" args={["#1a1d21"]} />
       <fog attach="fog" args={["#1a1d21", 12, 30]} />
       <hemisphereLight args={["#dfe6f0", "#2a2c30", 0.55]} />
-      <directionalLight position={[6, 10, 6]} intensity={1.8} castShadow={quality.shadows} shadow-mapSize={[quality.shadowMapSize, quality.shadowMapSize]} />
+      <directionalLight
+        position={[6, 10, 6]}
+        intensity={1.8}
+        castShadow={quality.shadows}
+        shadow-mapSize={[quality.shadowMapSize, quality.shadowMapSize]}
+      />
       <directionalLight position={[-6, 4, -5]} intensity={0.7} color="#c8dcff" />
-      <pointLight position={[0, 0.35, 0]} intensity={onLift ? 3.5 : 0.6} distance={8} color="#fff4dc" />
+      <pointLight
+        position={[0, 0.35, 0]}
+        intensity={onLift ? 3.5 : 0.6}
+        distance={8}
+        color="#fff4dc"
+      />
       <Environment>
         <Lightformer intensity={1.6} position={[0, 6, 0]} scale={[12, 12, 1]} />
-        <Lightformer intensity={0.9} color="#cfe0ff" position={[-6, 2, 0]} rotation-y={Math.PI / 2} scale={[14, 2, 1]} />
-        <Lightformer intensity={0.8} color="#ffdfb8" position={[6, 2, 2]} rotation-y={-Math.PI / 2} scale={[14, 2, 1]} />
+        <Lightformer
+          intensity={0.9}
+          color="#cfe0ff"
+          position={[-6, 2, 0]}
+          rotation-y={Math.PI / 2}
+          scale={[14, 2, 1]}
+        />
+        <Lightformer
+          intensity={0.8}
+          color="#ffdfb8"
+          position={[6, 2, 2]}
+          rotation-y={-Math.PI / 2}
+          scale={[14, 2, 1]}
+        />
       </Environment>
       <WorkshopFloor liftY={liftY} />
       <group position={[0, cogY, 0]}>

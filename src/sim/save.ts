@@ -2,33 +2,85 @@
 import { stockBuild, validateBuild, type Build } from "./build";
 import { VEHICLES } from "./vehicles";
 
-export interface SavedBuild { id: string; name: string; build: Build; savedAt: number }
+export interface SavedBuild {
+  id: string;
+  name: string;
+  build: Build;
+  savedAt: number;
+}
 export type GraphicsPreset = "low" | "medium" | "high" | "ultra";
 export interface Settings {
-  damage: boolean; autoShift: boolean; camDistance: number; camHeight: number; fov: number; sensitivity: number;
-  timeOfDay: number; timeSpeed: number; weather: "clear" | "overcast" | "rain" | "dust"; autoWeather: boolean;
-  graphicsPreset: GraphicsPreset; resolutionScale: number; adaptiveResolution: boolean; showPerfOverlay: boolean;
+  damage: boolean;
+  autoShift: boolean;
+  camDistance: number;
+  camHeight: number;
+  fov: number;
+  sensitivity: number;
+  timeOfDay: number;
+  timeSpeed: number;
+  weather: "clear" | "overcast" | "rain" | "dust";
+  autoWeather: boolean;
+  graphicsPreset: GraphicsPreset;
+  resolutionScale: number;
+  adaptiveResolution: boolean;
+  showPerfOverlay: boolean;
 }
 export interface SaveData {
-  v: 1; credits: number; ownedParts: string[]; ownedVehicles: string[]; active: string;
-  current: Record<string, Build>; builds: SavedBuild[]; settings: Settings; discovered: string[];
+  v: 1;
+  credits: number;
+  ownedParts: string[];
+  ownedVehicles: string[];
+  active: string;
+  current: Record<string, Build>;
+  builds: SavedBuild[];
+  settings: Settings;
+  discovered: string[];
 }
 export const DEFAULT_SETTINGS: Settings = {
-  damage: false, autoShift: true, camDistance: 1, camHeight: 1, fov: 60, sensitivity: 1,
-  timeOfDay: 16, timeSpeed: 1, weather: "clear", autoWeather: true,
-  graphicsPreset: "high", resolutionScale: 1, adaptiveResolution: true, showPerfOverlay: false,
+  damage: false,
+  autoShift: true,
+  camDistance: 1,
+  camHeight: 1,
+  fov: 60,
+  sensitivity: 1,
+  timeOfDay: 16,
+  timeSpeed: 1,
+  weather: "clear",
+  autoWeather: true,
+  graphicsPreset: "high",
+  resolutionScale: 1,
+  adaptiveResolution: true,
+  showPerfOverlay: false,
 };
 export function newSave(): SaveData {
-  return { v: 1, credits: 60000, ownedParts: [], ownedVehicles: ["ridgeback"], active: "ridgeback", current: {}, builds: [], settings: { ...DEFAULT_SETTINGS }, discovered: [] };
+  return {
+    v: 1,
+    credits: 60000,
+    ownedParts: [],
+    ownedVehicles: ["ridgeback"],
+    active: "ridgeback",
+    current: {},
+    builds: [],
+    settings: { ...DEFAULT_SETTINGS },
+    discovered: [],
+  };
 }
 
-export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void }
+export interface KV {
+  getItem(k: string): string | null;
+  setItem(k: string, v: string): void;
+}
 export const SAVE_KEY = "chaco4x4.save.v1";
 
 function sanitizeBuild(b: Build | undefined, vid: string): Build {
-  if (!b || typeof b !== "object" || !VEHICLES.some((v) => v.id === b.vehicleId)) return stockBuild(vid);
+  if (!b || typeof b !== "object" || !VEHICLES.some((v) => v.id === b.vehicleId))
+    return stockBuild(vid);
   const base = stockBuild(b.vehicleId);
-  const merged: Build = { vehicleId: b.vehicleId, parts: { ...(b.parts ?? {}) }, tune: { ...base.tune, ...(b.tune ?? {}) } };
+  const merged: Build = {
+    vehicleId: b.vehicleId,
+    parts: { ...(b.parts ?? {}) },
+    tune: { ...base.tune, ...(b.tune ?? {}) },
+  };
   return validateBuild(merged).build;
 }
 
@@ -43,9 +95,14 @@ export function loadSave(kv: KV | null): SaveData {
     const current: Record<string, Build> = {};
     for (const [k, b] of Object.entries(d.current ?? {})) current[k] = sanitizeBuild(b, k);
     return {
-      ...fresh, ...d, v: 1,
+      ...fresh,
+      ...d,
+      v: 1,
       current,
-      builds: (d.builds ?? []).map((sb) => ({ ...sb, build: sanitizeBuild(sb.build, sb.build?.vehicleId ?? "ridgeback") })),
+      builds: (d.builds ?? []).map((sb) => ({
+        ...sb,
+        build: sanitizeBuild(sb.build, sb.build?.vehicleId ?? "ridgeback"),
+      })),
       settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) },
       ownedVehicles: d.ownedVehicles?.length ? d.ownedVehicles : ["ridgeback"],
     };
