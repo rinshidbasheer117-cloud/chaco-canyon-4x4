@@ -16,7 +16,12 @@ describe("trial credits", () => {
   });
   it("does not refill spent credits after a reload", () => {
     const data = new Map<string, string>();
-    const kv = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); } };
+    const kv = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        data.set(k, v);
+      },
+    };
     const granted = grantTrialCredits(newSave());
     writeSave(kv, { ...granted, credits: granted.credits - 80000 });
     expect(grantTrialCredits(loadSave(kv)).credits).toBe(9_980_000);
@@ -30,7 +35,7 @@ describe("gravity and collisions", () => {
     sim.step(PHYS_DT, idle);
     expect(sim.vel.y).toBeCloseTo(-9.81 * PHYS_DT, 8);
     expect(sim.pos.y).toBeLessThan(30);
-    expect(sim.wheels.every(w => !w.contact)).toBe(true);
+    expect(sim.wheels.every((w) => !w.contact)).toBe(true);
   });
   it("resists a hull strike and exposes an impact even with damage disabled", () => {
     const sim = new VehicleSim(deriveSpec(stockBuild("ridgeback")), flatTerrain());
@@ -51,7 +56,7 @@ describe("gravity and collisions", () => {
       minHeight = Math.min(minHeight, sim.pos.y);
     }
     expect(minHeight).toBeGreaterThan(0);
-    expect(sim.wheels.every(w => w.contact)).toBe(true);
+    expect(sim.wheels.every((w) => w.contact)).toBe(true);
     expect(Math.abs(sim.vel.y)).toBeLessThan(0.1);
   });
 });

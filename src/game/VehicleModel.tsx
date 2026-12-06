@@ -131,10 +131,21 @@ function Anim({
 
 function HeadlightBeam({ x, y, z, power }: { x: number; y: number; z: number; power: number }) {
   const target = useMemo(() => new THREE.Object3D(), []);
-  return <>
-    <spotLight position={[x, y, z]} angle={0.42} penumbra={0.55} intensity={450 + power * 380} distance={70 + power * 25} decay={2} color="#fff3d6" target={target} />
-    <primitive object={target} position={[x * 1.2, y - 1.2, z + 30]} />
-  </>;
+  return (
+    <>
+      <spotLight
+        position={[x, y, z]}
+        angle={0.42}
+        penumbra={0.55}
+        intensity={450 + power * 380}
+        distance={70 + power * 25}
+        decay={2}
+        color="#fff3d6"
+        target={target}
+      />
+      <primitive object={target} position={[x * 1.2, y - 1.2, z + 30]} />
+    </>
+  );
 }
 
 export function VehicleModel({
@@ -163,11 +174,26 @@ export function VehicleModel({
   const P = <S extends Slot>(s: S) => getPart(spec.build, s);
   const has = (s: Slot) => !P(s).id.endsWith(":stock");
   const paint = useMemo(
-    () => new THREE.MeshPhysicalMaterial({ color: v.body.color, metalness: 0.45, roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.22 }),
+    () =>
+      new THREE.MeshPhysicalMaterial({
+        color: v.body.color,
+        metalness: 0.45,
+        roughness: 0.32,
+        clearcoat: 0.7,
+        clearcoatRoughness: 0.22,
+      }),
     [v.body.color],
   );
   const base = useMemo(() => new THREE.Color(v.body.color), [v.body.color]);
-  const tailMaterial = useMemo(() => new THREE.MeshStandardMaterial({ color: "#7a1010", emissive: "#ff2010", emissiveIntensity: 0.35 }), []);
+  const tailMaterial = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: "#7a1010",
+        emissive: "#ff2010",
+        emissiveIntensity: 0.35,
+      }),
+    [],
+  );
   useEffect(() => () => tailMaterial.dispose(), [tailMaterial]);
   useEffect(
     () => () => {
@@ -365,21 +391,31 @@ export function VehicleModel({
           </mesh>
           {[-1, 1].map((sx) => (
             <group key={sx}>
-            <mesh
-              position={[sx * (W * 0.47 + 0.005), cabinH * 0.58, 0]}
-              material={mat(glass, undefined, 0.9, 0.1)}
-            >
-              <boxGeometry args={[0.02, cabinH * 0.5, cabinLen * 0.86]} />
-            </mesh>
-            <mesh position={[sx * (W * 0.5 + 0.12), cabinH * 0.22, cabinLen * 0.37]} castShadow material={mat("#202326", undefined, 0.65, 0.25)}>
-              <boxGeometry args={[0.22, 0.18, 0.28]} />
-            </mesh>
-            <mesh position={[sx * (W * 0.5 + 0.025), -lowerH * 0.15, -cabinLen * 0.2]} material={mat("#303338", undefined, 0.8, 0.24)}>
-              <boxGeometry args={[0.035, 0.04, 0.17]} />
-            </mesh>
-            <mesh position={[sx * (W * 0.5 + 0.006), -lowerH * 0.45, -cabinLen * 0.4]} material={mat("#202326")}>
-              <boxGeometry args={[0.012, lowerH * 0.75, 0.008]} />
-            </mesh>
+              <mesh
+                position={[sx * (W * 0.47 + 0.005), cabinH * 0.58, 0]}
+                material={mat(glass, undefined, 0.9, 0.1)}
+              >
+                <boxGeometry args={[0.02, cabinH * 0.5, cabinLen * 0.86]} />
+              </mesh>
+              <mesh
+                position={[sx * (W * 0.5 + 0.12), cabinH * 0.22, cabinLen * 0.37]}
+                castShadow
+                material={mat("#202326", undefined, 0.65, 0.25)}
+              >
+                <boxGeometry args={[0.22, 0.18, 0.28]} />
+              </mesh>
+              <mesh
+                position={[sx * (W * 0.5 + 0.025), -lowerH * 0.15, -cabinLen * 0.2]}
+                material={mat("#303338", undefined, 0.8, 0.24)}
+              >
+                <boxGeometry args={[0.035, 0.04, 0.17]} />
+              </mesh>
+              <mesh
+                position={[sx * (W * 0.5 + 0.006), -lowerH * 0.45, -cabinLen * 0.4]}
+                material={mat("#202326")}
+              >
+                <boxGeometry args={[0.012, lowerH * 0.75, 0.008]} />
+              </mesh>
             </group>
           ))}
         </group>
@@ -538,10 +574,7 @@ export function VehicleModel({
           >
             <boxGeometry args={[0.22, 0.1, 0.02]} />
           </mesh>
-          <mesh
-            position={[sx * W * 0.42, bot + lowerH * 0.75, rz - 0.005]}
-            material={tailMaterial}
-          >
+          <mesh position={[sx * W * 0.42, bot + lowerH * 0.75, rz - 0.005]} material={tailMaterial}>
             <boxGeometry args={[0.14, 0.12, 0.02]} />
           </mesh>
         </group>
@@ -889,7 +922,15 @@ export function VehicleModel({
       })}
       {lightsOn && (
         <>
-          {[-1, 1].map(sx => <HeadlightBeam key={sx} x={sx * W * 0.36} y={bot + lowerH * 0.75} z={fz + 0.03} power={spec.ext.light} />)}
+          {[-1, 1].map((sx) => (
+            <HeadlightBeam
+              key={sx}
+              x={sx * W * 0.36}
+              y={bot + lowerH * 0.75}
+              z={fz + 0.03}
+              power={spec.ext.light}
+            />
+          ))}
         </>
       )}
     </group>

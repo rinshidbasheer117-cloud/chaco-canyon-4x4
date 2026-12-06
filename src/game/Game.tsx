@@ -104,7 +104,9 @@ function Particles({
         st.v[k * 3] = (Math.random() - 0.5) * 5;
         st.v[k * 3 + 1] = 1 + Math.random() * 3;
         st.v[k * 3 + 2] = (Math.random() - 0.5) * 5;
-        st.c[k * 3] = 0.85; st.c[k * 3 + 1] = 0.65; st.c[k * 3 + 2] = 0.35;
+        st.c[k * 3] = 0.85;
+        st.c[k * 3 + 1] = 0.65;
+        st.c[k * 3 + 2] = 0.35;
         st.life[k] = 0.7;
       }
     }
@@ -577,8 +579,18 @@ export default function Game() {
           <fog attach="fog" args={["#d9b48f", 60, quality.viewDistance]} />
           <Atmosphere world={world} target={() => simRef.current.pos} quality={quality} />
           <Environment resolution={64} frames={1}>
-            <Lightformer intensity={1.4} position={[0, 5, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[12, 12, 1]} />
-            <Lightformer intensity={0.5} position={[-5, 2, 0]} rotation={[0, Math.PI / 2, 0]} scale={[8, 4, 1]} />
+            <Lightformer
+              intensity={1.4}
+              position={[0, 5, 0]}
+              rotation={[-Math.PI / 2, 0, 0]}
+              scale={[12, 12, 1]}
+            />
+            <Lightformer
+              intensity={0.5}
+              position={[-5, 2, 0]}
+              rotation={[0, Math.PI / 2, 0]}
+              scale={[8, 4, 1]}
+            />
           </Environment>
           <World
             world={world}

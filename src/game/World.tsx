@@ -69,13 +69,14 @@ function chunkGeo(cx: number, cz: number, seg: number) {
   g.computeVertexNormals();
   const normals = g.attributes["normal"];
   const rock = SURFACES.rock.color;
-  if (normals) for (let i = 0; i < p.count; i++) {
-    const mix = THREE.MathUtils.smoothstep(1 - normals.getY(i), 0.1, 0.55);
-    for (let axis = 0; axis < 3; axis++) {
-      const k = i * 3 + axis;
-      col[k] = (col[k] ?? 0) * (1 - mix) + (rock[axis] ?? 0) * mix;
+  if (normals)
+    for (let i = 0; i < p.count; i++) {
+      const mix = THREE.MathUtils.smoothstep(1 - normals.getY(i), 0.1, 0.55);
+      for (let axis = 0; axis < 3; axis++) {
+        const k = i * 3 + axis;
+        col[k] = (col[k] ?? 0) * (1 - mix) + (rock[axis] ?? 0) * mix;
+      }
     }
-  }
   g.translate(-cx, 0, -cz);
   return g;
 }
@@ -122,10 +123,7 @@ function Terrain({
   world: React.MutableRefObject<WorldState>;
 }) {
   const groupRef = useRef<THREE.Group>(null);
-  const mat = useMemo(
-    terrainMaterial,
-    [],
-  );
+  const mat = useMemo(terrainMaterial, []);
   const nextIdx = useRef(0);
   const progressCb = useRef(onProgress);
   progressCb.current = onProgress;
@@ -181,7 +179,12 @@ function Boulders() {
     const detail = surfaceTexture();
     const m = new THREE.InstancedMesh(
       g,
-      new THREE.MeshStandardMaterial({ color: "#9a5a3c", roughness: 0.9, bumpMap: detail, bumpScale: 0.12 }),
+      new THREE.MeshStandardMaterial({
+        color: "#9a5a3c",
+        roughness: 0.9,
+        bumpMap: detail,
+        bumpScale: 0.12,
+      }),
       BOULDERS.length,
     );
     const o = new THREE.Object3D();
@@ -196,11 +199,15 @@ function Boulders() {
     m.receiveShadow = true;
     return m;
   }, []);
-  useEffect(() => () => {
-    mesh.geometry.dispose();
-    const material = mesh.material as THREE.MeshStandardMaterial;
-    material.bumpMap?.dispose(); material.dispose();
-  }, [mesh]);
+  useEffect(
+    () => () => {
+      mesh.geometry.dispose();
+      const material = mesh.material as THREE.MeshStandardMaterial;
+      material.bumpMap?.dispose();
+      material.dispose();
+    },
+    [mesh],
+  );
   return <primitive object={mesh} />;
 }
 
@@ -244,29 +251,34 @@ function Shrubs({ maxCount }: { maxCount: number }) {
 
 function Water({ world }: { world: React.MutableRefObject<WorldState> }) {
   const time = useMemo(() => ({ value: 0 }), []);
-  const mat = useMemo(
-    () => {
-      const material = new THREE.MeshStandardMaterial({
-        color: "#3d6f73",
-        transparent: true,
-        opacity: 0.72,
-        roughness: 0.08,
-        metalness: 0.2,
-        depthWrite: false,
-      });
-      material.onBeforeCompile = shader => {
-        shader.uniforms["uRippleTime"] = time;
-        shader.vertexShader = 'uniform float uRippleTime;\n' + shader.vertexShader
-          .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-            objectNormal = normalize(vec3(-0.0275 * cos(position.x * 0.55 + uRippleTime * 1.3), 0.032 * sin(position.y * 0.8 + uRippleTime * 0.8), 1.0));`)
-          .replace('#include <begin_vertex>', `#include <begin_vertex>
-            transformed.z += sin(position.x * 0.55 + uRippleTime * 1.3) * 0.05 + cos(position.y * 0.8 + uRippleTime * 0.8) * 0.04;`);
-      };
-      material.customProgramCacheKey = () => 'water-ripples-v1';
-      return material;
-    },
-    [time],
-  );
+  const mat = useMemo(() => {
+    const material = new THREE.MeshStandardMaterial({
+      color: "#3d6f73",
+      transparent: true,
+      opacity: 0.72,
+      roughness: 0.08,
+      metalness: 0.2,
+      depthWrite: false,
+    });
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms["uRippleTime"] = time;
+      shader.vertexShader =
+        "uniform float uRippleTime;\n" +
+        shader.vertexShader
+          .replace(
+            "#include <beginnormal_vertex>",
+            `#include <beginnormal_vertex>
+            objectNormal = normalize(vec3(-0.0275 * cos(position.x * 0.55 + uRippleTime * 1.3), 0.032 * sin(position.y * 0.8 + uRippleTime * 0.8), 1.0));`,
+          )
+          .replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>
+            transformed.z += sin(position.x * 0.55 + uRippleTime * 1.3) * 0.05 + cos(position.y * 0.8 + uRippleTime * 0.8) * 0.04;`,
+          );
+    };
+    material.customProgramCacheKey = () => "water-ripples-v1";
+    return material;
+  }, [time]);
   useFrame((_, dt) => {
     time.value += Math.min(dt, 0.05);
     mat.roughness = world.current.weather === "rain" ? 0.25 : 0.12;
