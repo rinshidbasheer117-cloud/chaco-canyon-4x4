@@ -270,13 +270,13 @@ export class VehicleSim {
       const pre = isFront ? s.preloadF : s.preloadR;
       const prog = 1 + s.progressive * 2 * (xc / s.travel) ** 2;
       const damp = (compVel > 0 ? (isFront ? s.cCompF : s.cCompR) : (isFront ? s.cRebF : s.cRebR)) * (1 - w.suspDamage * 0.6);
-      let fs = k * (xc + pre) * prog + damp * compVel;
-      // anti-roll bar couples left/right compression on the same axle
+      let fs = k * (xc + pre) * prog + damperForce(damp, compVel);
+      // anti-roll bar couples left/right compression on the same axle (soft: lets axles articulate)
       const other = i ^ 1;
-      fs += (isFront ? s.arbF : s.arbR) * k * 0.35 * (xc - comp[other]!);
+      fs += (isFront ? s.arbF : s.arbR) * k * 0.18 * (xc - comp[other]!);
       const bump = g.x - travelEff[i]!;
       if (bump > 0) {
-        fs += bump * k * 14 + Math.max(0, compVel) * damp * 2;
+        fs += bump * k * 14 + damperForce(damp, Math.max(0, compVel)) * 0.8;
         if (dmg && compVel > 3.2) {
           w.suspDamage = Math.min(1, w.suspDamage + ((compVel - 3.2) * 0.08) / s.suspDurability);
           this.emit("Suspension bottomed hard — damage");
@@ -458,6 +458,12 @@ const _a = v3();
 export const DIFF_NAME: Record<DiffType, string> = { open: "open", lsd: "limited-slip", elocker: "e-locker", auto: "auto-locker", spool: "spool" };
 function TREAD(s: VehicleSpec, surf: SurfaceId) { return TREAD_TABLE[s.tyre.tread][surf]; }
 import { TREAD_GRIP as TREAD_TABLE } from "./build";
+/** Digressive shock valving: full rate below the knee, blow-off (35% rate) above, so sharp hits don't hydraulic-lock. */
+export const DAMPER_KNEE = 0.5, DAMPER_BLOWOFF = 0.35;
+export function damperForce(c: number, v: number) {
+  const a = Math.abs(v);
+  return Math.sign(v) * c * (a <= DAMPER_KNEE ? a : DAMPER_KNEE + (a - DAMPER_KNEE) * DAMPER_BLOWOFF);
+}
 function applyBrake(omega: number, step: number) { return Math.abs(omega) <= step ? 0 : omega - Math.sign(omega) * step; }
 
 /** Telemetry: every dashboard value is read from live simulation state here. */
@@ -472,8 +478,13 @@ export function telemetry(sim: VehicleSim) {
     fuelL: e.fuel * s.def.fuelTank, lean: e.last.lean && e.throttle > 0.5, knock: e.last.knock, knockRetard: e.last.knockRetard,
     misfire: e.last.misfire > 0.05, engineDamage: e.damage, stalled: e.stalled, brakeTemp: [...sim.brakeTemp],
     shaftDamage: [...sim.shaftDamage], cgHeight: sim.cgHeight(), lift: s.lift + sim.heightOffset, mud: sim.mud,
-    winch: !!sim.winch, spares: sim.spares,
+    winch: !!sim.winch, spares: sim.spares, ...attitude(sim.q),
     wheels: sim.wheels.map((w) => ({ slip: w.slip, comp: w.compression / s.travel, contact: w.contact, surface: w.surface, load: w.load, psi: w.flat ? 2 : w.psi, flat: w.flat, suspDamage: w.suspDamage, axleDamage: w.axleDamage })),
   };
+}
+function attitude(q: { x: number; y: number; z: number; w: number }) {
+  // body forward = +Z, right = +X; degrees, nose-up and right-side-down positive
+  const fy = 2 * (q.y * q.z - q.w * q.x), ry = 2 * (q.x * q.y + q.w * q.z);
+  return { pitchDeg: (Math.asin(Math.max(-1, Math.min(1, fy))) * 180) / Math.PI, rollDeg: (Math.asin(Math.max(-1, Math.min(1, -ry))) * 180) / Math.PI };
 }
 export type Telemetry = ReturnType<typeof telemetry>;

@@ -148,6 +148,16 @@ function HeadlightBeam({ x, y, z, power }: { x: number; y: number; z: number; po
   );
 }
 
+// unit-height helical coil spring (scaled on y with shock length, so it visibly compresses)
+const COIL = (() => {
+  const turns = 7, pts: THREE.Vector3[] = [];
+  for (let k = 0; k <= turns * 24; k++) {
+    const a = (k / 24) * Math.PI * 2;
+    pts.push(new THREE.Vector3(Math.cos(a) * 0.075, k / (turns * 24) - 0.5, Math.sin(a) * 0.075));
+  }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), turns * 24, 0.011, 6);
+})();
+
 export function VehicleModel({
   spec,
   wheels,
@@ -203,7 +213,7 @@ export function VehicleModel({
   );
   const wheelRefs = useRef<(THREE.Group | null)[]>([]);
   const spinRefs = useRef<(THREE.Group | null)[]>([]);
-  const shockRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const shockRefs = useRef<(THREE.Group | null)[]>([]);
   const axleRefs = useRef<(THREE.Mesh | null)[]>([]);
   const hood = useRef<THREE.Group>(null);
   const root = useRef<THREE.Group>(null);
@@ -832,17 +842,21 @@ export function VehicleModel({
         return (
           <group key={i}>
             <group position={[(left ? 1 : -1) * (spec.track / 2 - 0.2), 0, mount[2] + spec.cog[2]]}>
-              <mesh
+              <group
                 ref={(el) => {
                   shockRefs.current[i] = el;
                 }}
-                material={mat(shockColor, "suspension", 0.5)}
                 {...sel("suspension")}
               >
-                <cylinderGeometry
-                  args={[susp === "air" ? 0.08 : 0.045, susp === "air" ? 0.08 : 0.045, 1, 10]}
-                />
-              </mesh>
+                <mesh material={mat(shockColor, "suspension", 0.5)}>
+                  <cylinderGeometry
+                    args={[susp === "air" ? 0.08 : 0.045, susp === "air" ? 0.08 : 0.045, 1, 16]}
+                  />
+                </mesh>
+                {susp !== "air" && susp !== "leaf" && (
+                  <mesh geometry={COIL} material={mat("#d8d8d8", "suspension", 0.3)} />
+                )}
+              </group>
             </group>
             <group
               ref={(el) => {

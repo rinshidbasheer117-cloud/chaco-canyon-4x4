@@ -360,7 +360,7 @@ export function deriveSpec(input: Build): VehicleSpec {
   return {
     def: v, build, engine, mass, inertia: [ix, iy, iz], cog, mounts, frontShare,
     restLength, travel, lift,
-    kF, kR, cCompF: c0 * t.compF, cCompR: c0 * t.compR, cRebF: c0 * 1.3 * t.rebF, cRebR: c0 * 1.3 * t.rebR,
+    kF, kR, cCompF: c0 * 0.75 * t.compF, cCompR: c0 * 0.75 * t.compR, cRebF: c0 * 1.5 * t.rebF, cRebR: c0 * 1.5 * t.rebR, // ~1:2 comp/rebound like off-road valving
     progressive: sp.progressive, preloadF: t.preloadF, preloadR: t.preloadR,
     arbF: sp.arb * (v.suspension.solidFront ? 0.6 : 1), arbR: sp.arb * (v.suspension.solidRear ? 0.6 : 1),
     suspDurability: sp.durability, airRide: sp.air,
